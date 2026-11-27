@@ -20,5 +20,7 @@ export const maintenanceMiddleware = (req, res, next) => {
   }
 
   // Otherwise continue normally
+  
   next();
 };
+
