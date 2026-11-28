@@ -326,13 +326,33 @@ export const cleanGhostBaselines = async (todayStr) => {
   }
 };
 
+// Helper: Automatically prune and reset dailyActivities older than 1 week (past 7 days) across all users
+export const trimAllUsersDailyActivities = async (todayStr = getTodayDateString()) => {
+  try {
+    const past7Dates = getPastNDates(7, todayStr);
+    const cutoffDate = past7Dates[0]; // Exactly 7 days ago (YYYY-MM-DD)
+
+    // MongoDB $pull removes any dailyActivity entry older than 7 days across all users atomically
+    const result = await User.updateMany(
+      { 'dailyActivities.date': { $lt: cutoffDate } },
+      { $pull: { dailyActivities: { date: { $lt: cutoffDate } } } }
+    );
+    if (result.modifiedCount > 0) {
+      console.log(`🧹 [DailyActivity Trimmer] Cleaned activity older than 1 week (< ${cutoffDate}). Pruned across ${result.modifiedCount} users.`);
+    }
+  } catch (err) {
+    console.error('❌ [DailyActivity Trimmer] Error:', err.message);
+  }
+};
+
 // Helper: Initialize background timer to automatically trigger midnight reset at 00:00:00 IST
 export const initMidnightResetScheduler = () => {
   let lastCheckedISTDate = getTodayDateString();
   console.log(`⏰ [MIDNIGHT SCHEDULER] Initialized. Current IST Date: ${lastCheckedISTDate}. Checking every 30 seconds for midnight transition.`);
 
-  // Clean any ghost baselines immediately on server boot
+  // Clean any ghost baselines and prune dailyActivities older than 1 week immediately on server boot
   cleanGhostBaselines(lastCheckedISTDate).catch(err => console.error('Error in initial cleanGhostBaselines:', err));
+  trimAllUsersDailyActivities(lastCheckedISTDate).catch(err => console.error('Error in initial trimAllUsersDailyActivities:', err));
 
   setInterval(async () => {
     try {
@@ -342,6 +362,7 @@ export const initMidnightResetScheduler = () => {
         lastCheckedISTDate = currentISTDate;
         await resetAllUsersForNewDay(currentISTDate);
         await cleanGhostBaselines(currentISTDate);
+        await trimAllUsersDailyActivities(currentISTDate);
       }
     } catch (err) {
       console.error('❌ [MIDNIGHT SCHEDULER] Error in scheduler loop:', err);
@@ -470,10 +491,19 @@ export const syncUserDailyActivity = async (userId, dateStr, patchData = {}) => 
         item.updatedAt = new Date();
       }
 
-      // Sort chronologically
-      user.dailyActivities.sort((a, b) => a.date.localeCompare(b.date));
-
       const todayStr = getTodayDateString();
+      const past7Dates = getPastNDates(7, todayStr);
+      const cutoffDate = past7Dates[0];
+
+      // Keep strictly 1 week (rolling past 7 days) in dailyActivities to keep User document light & fast
+      user.dailyActivities = user.dailyActivities
+        .filter(a => a && a.date && a.date >= cutoffDate && a.date <= todayStr)
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      if (user.dailyActivities.length > 7) {
+        user.dailyActivities = user.dailyActivities.slice(-7);
+      }
+
       if (dateStr === todayStr) {
         if (patchData.steps !== undefined) user.todaySteps = patchData.steps;
         if (patchData.waterIntake !== undefined) user.todayWater = patchData.waterIntake;
