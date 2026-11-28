@@ -154,40 +154,52 @@ export const adminLogin = async (req, res, next) => {
 // @access  Private/Admin
 export const getDashboardData = async (req, res, next) => {
   try {
-    // 1. Fetch all users and add isAdmin: false for frontend compatibility
-    const usersData = await User.find({}).select('-password').sort({ createdAt: -1 });
-    const users = [];
-    
-    for (const userData of usersData) {
-      const subStatus = await userData.checkSubscriptionValidity();
-      
-      users.push({
-        ...userData.toObject(),
+    // 1. Fetch all users using lean() for high performance & minimal RAM
+    const usersData = await User.find({}).select('-password').sort({ createdAt: -1 }).lean();
+    const thirtyDaysInMillis = 30 * 24 * 60 * 60 * 1000;
+    const now = Date.now();
+
+    const users = usersData.map(userData => {
+      let isSubscribed = Boolean(userData.isSubscribed);
+      let subscriptionDaysLeft = 0;
+
+      if (isSubscribed && userData.subscriptionActivatedAt) {
+        const diff = now - new Date(userData.subscriptionActivatedAt).getTime();
+        if (diff > thirtyDaysInMillis) {
+          isSubscribed = false;
+        } else {
+          subscriptionDaysLeft = Math.ceil((thirtyDaysInMillis - diff) / (1000 * 60 * 60 * 24));
+        }
+      }
+
+      return {
+        ...userData,
         id: userData._id,
         isAdmin: false,
         phone: userData.phoneNumber,
-        isSubscribed: subStatus.isSubscribed,
-        subscriptionDaysLeft: subStatus.daysLeft,
+        isSubscribed,
+        subscriptionDaysLeft,
         trialUsage: {
           plate_scan: Math.max(0, 2 - (userData.trialUsage?.plate_scan || 0)),
           bp_scan: Math.max(0, 2 - (userData.trialUsage?.bp_scan || 0)),
           community_post: Math.max(0, 2 - (userData.trialUsage?.community_post || 0)),
           smartwatch_connect: Math.max(0, 2 - (userData.trialUsage?.smartwatch_connect || 0))
         }
-      });
-    }
+      };
+    });
 
-    // 2. Fetch all orders with user and address info
+    // 2. Fetch all orders with user and address info (lean)
     const orders = await Order.find({})
       .populate('user', 'name email phoneNumber')
       .populate('deliveryAddress')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
-    // 3. Fetch all notifications
-    const notifications = await Notification.find({}).sort({ createdAt: -1 });
+    // 3. Fetch all notifications (lean)
+    const notifications = await Notification.find({}).sort({ createdAt: -1 }).lean();
 
-    // 4. Fetch all saved addresses
-    const addresses = await Saveaddress.find({}).populate('user', 'name email').sort({ createdAt: -1 });
+    // 4. Fetch all saved addresses (lean)
+    const addresses = await Saveaddress.find({}).populate('user', 'name email').sort({ createdAt: -1 }).lean();
 
     // 5. Calculate statistics
     const totalUsers = users.length;
