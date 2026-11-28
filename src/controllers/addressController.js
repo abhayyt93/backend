@@ -26,11 +26,16 @@ const addAddress = async (req, res, next) => {
       address.phoneNumber = phoneNumber;
       await address.save();
 
-      // Create notification
+      // Create temporary in-app notification (auto-expires in 2 hours)
+      await Notification.deleteMany({
+        user: req.user.id,
+        title: { $in: ['Address Added', 'Address Updated'] }
+      });
       await Notification.create({
         user: req.user.id,
         title: 'Address Updated',
         message: `Your shipping address (${addressLabel}) was updated successfully.`,
+        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
       });
 
       return res.status(200).json({
@@ -51,11 +56,16 @@ const addAddress = async (req, res, next) => {
       phoneNumber
     });
 
-    // Create notification
+    // Create temporary in-app notification (auto-expires in 2 hours)
+    await Notification.deleteMany({
+      user: req.user.id,
+      title: { $in: ['Address Added', 'Address Updated'] }
+    });
     await Notification.create({
       user: req.user.id,
       title: 'Address Added',
       message: `A new shipping address (${addressLabel}) was added successfully.`,
+      expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
     });
 
     res.status(201).json({
@@ -103,11 +113,16 @@ const updateAddress = async (req, res, next) => {
       { new: true } // Return the updated document
     );
 
-    // Create notification
+    // Create temporary in-app notification (auto-expires in 2 hours)
+    await Notification.deleteMany({
+      user: req.user.id,
+      title: { $in: ['Address Added', 'Address Updated'] }
+    });
     await Notification.create({
       user: req.user.id,
       title: 'Address Updated',
       message: `Your shipping address (${updatedAddress.addressLabel}) was updated successfully.`,
+      expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
     });
 
     res.status(200).json({

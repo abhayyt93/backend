@@ -10,8 +10,18 @@ let deletedNotificationIds = [];
 // @access  Private
 const getNotifications = async (req, res, next) => {
   try {
+    const now = new Date();
+    // Background purge any expired in-app notifications
+    Notification.deleteMany({ expiresAt: { $lte: now } }).catch(() => {});
+
     const limit = parseInt(req.query.limit, 10) || 50;
-    const notifications = await Notification.find({ user: req.user.id })
+    const notifications = await Notification.find({
+      user: req.user.id,
+      $or: [
+        { expiresAt: { $exists: false } },
+        { expiresAt: { $gt: now } }
+      ]
+    })
       .sort({ createdAt: -1 })
       .limit(limit)
       .lean();
@@ -42,6 +52,8 @@ const markAsRead = async (req, res, next) => {
       }
 
       notification.isRead = true;
+      // Once read, auto-expire in 10 minutes so read items don't accumulate
+      notification.expiresAt = new Date(Date.now() + 10 * 60 * 1000);
       const updatedNotification = await notification.save();
       res.json(updatedNotification);
     } else {

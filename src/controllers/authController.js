@@ -1007,11 +1007,16 @@ const updateUserProfile = async (req, res, next) => {
 
       const updatedUser = await user.save();
 
-      // Create notification
+      // Create temporary in-app notification (auto-expires in 2 hours, clears previous profile alerts)
+      await Notification.deleteMany({
+        user: updatedUser._id,
+        title: { $in: ['Profile Updated', 'Profile Picture Updated', 'Profile Picture Removed'] }
+      });
       await Notification.create({
         user: updatedUser._id,
         title: 'Profile Updated',
         message: 'Your profile details were updated successfully.',
+        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000), // Auto-removes after 2 hours
       });
 
       // Emit socket event for auto-refresh
@@ -1069,11 +1074,16 @@ const updateProfilePicture = async (req, res, next) => {
 
       const updatedUser = await user.save();
 
-      // Create notification
+      // Create temporary in-app notification (auto-expires in 2 hours, clears previous profile alerts)
+      await Notification.deleteMany({
+        user: updatedUser._id,
+        title: { $in: ['Profile Updated', 'Profile Picture Updated', 'Profile Picture Removed'] }
+      });
       await Notification.create({
         user: updatedUser._id,
         title: 'Profile Picture Updated',
         message: 'Your profile picture was updated successfully.',
+        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000), // Auto-removes after 2 hours
       });
 
       // Emit socket event for auto-refresh
@@ -1114,11 +1124,16 @@ const removeProfilePicture = async (req, res, next) => {
       user.profilePicture = '';
       const updatedUser = await user.save();
 
-      // Create notification
+      // Create temporary in-app notification (auto-expires in 2 hours, clears previous profile alerts)
+      await Notification.deleteMany({
+        user: updatedUser._id,
+        title: { $in: ['Profile Updated', 'Profile Picture Updated', 'Profile Picture Removed'] }
+      });
       await Notification.create({
         user: updatedUser._id,
         title: 'Profile Picture Removed',
         message: 'Your profile picture was removed successfully.',
+        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000), // Auto-removes after 2 hours
       });
 
       // Emit socket event for auto-refresh
