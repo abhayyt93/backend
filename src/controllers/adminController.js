@@ -477,7 +477,8 @@ export const createNotification = async (req, res, next) => {
         message,
         imageUrl: imageUrl || '',
         data: req.body.data || {},
-        type: type || 'info'
+        type: type || 'info',
+        expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000) // Auto-expire custom admin broadcast after 48 hours
       }));
 
       await Notification.insertMany(notifications);
@@ -523,7 +524,8 @@ export const createNotification = async (req, res, next) => {
       message,
       imageUrl: imageUrl || '',
       data: req.body.data || {},
-      type: type || 'info'
+      type: type || 'info',
+      expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000)
     });
 
     let fcmResult = { sent: false, reason: 'Target user has no registered FCM token' };

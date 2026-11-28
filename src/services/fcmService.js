@@ -146,6 +146,7 @@ export const sendToUser = async ({
           imageUrl: imageUrl || '',
           data: { ...stringData, category, type },
           isRead: false,
+          expiresAt: new Date(Date.now() + (category === 'hydration' || category === 'inactivity' ? 12 : 24) * 60 * 60 * 1000),
         });
       } catch (err) {
         console.error('Error saving in-app notification:', err.message);
