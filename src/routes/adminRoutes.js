@@ -77,11 +77,20 @@ router.delete('/blogs/:id', protectAdmin, deleteAdminBlog);
 
 // Users Management
 router.get('/users', protectAdmin, getAdminUsers);
+router.get('/users/list', protectAdmin, getAdminUsers);
+router.get('/user/list', protectAdmin, getAdminUsers);
+router.get('/', protectAdmin, getAdminUsers); // Handles /api/users mount
+router.get('/list', protectAdmin, getAdminUsers);
 router.delete('/users/:id', protectAdmin, deleteUser);
+router.delete('/:id', protectAdmin, deleteUser);
 router.put('/users/:id', protectAdmin, upload.single('profilePicture'), updateUser);
+router.put('/:id', protectAdmin, upload.single('profilePicture'), updateUser);
 router.put('/users/:id/block', protectAdmin, blockUser);
+router.put('/:id/block', protectAdmin, blockUser);
 router.get('/users/:id/details', protectAdmin, getUserDetails);
+router.get('/:id/details', protectAdmin, getUserDetails);
 router.get('/users/:id/orders', protectAdmin, getUserOrders);
+router.get('/:id/orders', protectAdmin, getUserOrders);
 
 router.put('/orders/:id/status', protectAdmin, updateOrderStatus);
 

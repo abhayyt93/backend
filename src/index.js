@@ -121,6 +121,9 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/admin', adminRoutes);
 app.use('/api/api/admin', adminRoutes);
+app.use('/api/users', adminRoutes); // Admin User Management aliases
+app.use('/users', adminRoutes);
+app.use('/api/admin/users', adminRoutes);
 app.use('/api/system', systemRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/admin/products', productRoutes); // Alias for Admin Panel Base URL compatibility

@@ -154,8 +154,11 @@ export const adminLogin = async (req, res, next) => {
 // @access  Private/Admin
 export const getDashboardData = async (req, res, next) => {
   try {
-    // 1. Fetch all users using lean() for high performance & minimal RAM
-    const usersData = await User.find({}).select('-password').sort({ createdAt: -1 }).lean();
+    // 1. Fetch all users using lean() for high performance & minimal RAM (exclude heavy dailyActivities)
+    const usersData = await User.find({})
+      .select('-password -otp -otpExpires -dailyActivities')
+      .sort({ createdAt: -1 })
+      .lean();
     const thirtyDaysInMillis = 30 * 24 * 60 * 60 * 1000;
     const now = Date.now();
 
@@ -175,8 +178,10 @@ export const getDashboardData = async (req, res, next) => {
       return {
         ...userData,
         id: userData._id,
-        isAdmin: false,
-        phone: userData.phoneNumber,
+        _id: userData._id,
+        isAdmin: Boolean(userData.isAdmin),
+        phone: userData.phoneNumber || '',
+        phoneNumber: userData.phoneNumber || '',
         isSubscribed,
         subscriptionDaysLeft,
         trialUsage: {
@@ -195,8 +200,12 @@ export const getDashboardData = async (req, res, next) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    // 3. Fetch all notifications (lean)
-    const notifications = await Notification.find({}).sort({ createdAt: -1 }).lean();
+    // 3. Fetch recent notifications (lean) & total count to prevent 68k+ record freeze
+    const totalNotifications = await Notification.countDocuments();
+    const notifications = await Notification.find({})
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
 
     // 4. Fetch all saved addresses (lean)
     const addresses = await Saveaddress.find({}).populate('user', 'name email').sort({ createdAt: -1 }).lean();
@@ -245,8 +254,14 @@ export const getDashboardData = async (req, res, next) => {
         ordersYesterday,
         revenueToday,
         revenueYesterday,
-        totalNotifications: notifications.length,
+        totalNotifications,
         totalAddresses: addresses.length
+      },
+      data: {
+        users,
+        orders,
+        notifications,
+        addresses
       },
       users,
       orders,
@@ -565,13 +580,24 @@ export const deleteNotification = async (req, res, next) => {
 // @access  Private/Admin
 export const getAdminNotifications = async (req, res, next) => {
   try {
+    const page = parseInt(req.query.page, 10) || 1;
+    const limit = parseInt(req.query.limit, 10) || 50;
+    const skip = (page - 1) * limit;
+
+    const total = await Notification.countDocuments();
     const notifications = await Notification.find({})
       .populate('user', 'name phoneNumber email')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean();
 
     res.status(200).json({
       success: true,
-      count: notifications.length,
+      count: total,
+      page,
+      pages: Math.ceil(total / limit),
+      data: notifications,
       notifications
     });
   } catch (error) {
@@ -584,13 +610,49 @@ export const getAdminNotifications = async (req, res, next) => {
 // @access  Private/Admin
 export const getAdminUsers = async (req, res, next) => {
   try {
-    const users = await User.find({})
-      .select('-password -otp -otpExpires')
-      .sort({ createdAt: -1 });
+    const usersData = await User.find({})
+      .select('-password -otp -otpExpires -dailyActivities')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const thirtyDaysInMillis = 30 * 24 * 60 * 60 * 1000;
+    const now = Date.now();
+
+    const users = usersData.map(userData => {
+      let isSubscribed = Boolean(userData.isSubscribed);
+      let subscriptionDaysLeft = 0;
+
+      if (isSubscribed && userData.subscriptionActivatedAt) {
+        const diff = now - new Date(userData.subscriptionActivatedAt).getTime();
+        if (diff > thirtyDaysInMillis) {
+          isSubscribed = false;
+        } else {
+          subscriptionDaysLeft = Math.ceil((thirtyDaysInMillis - diff) / (1000 * 60 * 60 * 24));
+        }
+      }
+
+      return {
+        ...userData,
+        id: userData._id,
+        _id: userData._id,
+        isAdmin: Boolean(userData.isAdmin),
+        phone: userData.phoneNumber || '',
+        phoneNumber: userData.phoneNumber || '',
+        isSubscribed,
+        subscriptionDaysLeft,
+        trialUsage: {
+          plate_scan: Math.max(0, 2 - (userData.trialUsage?.plate_scan || 0)),
+          bp_scan: Math.max(0, 2 - (userData.trialUsage?.bp_scan || 0)),
+          community_post: Math.max(0, 2 - (userData.trialUsage?.community_post || 0)),
+          smartwatch_connect: Math.max(0, 2 - (userData.trialUsage?.smartwatch_connect || 0))
+        }
+      };
+    });
 
     res.status(200).json({
       success: true,
       count: users.length,
+      data: users,
       users
     });
   } catch (error) {
