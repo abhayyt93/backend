@@ -15,8 +15,8 @@ const router = express.Router();
 // ----------------------------------------------------
 // Public Endpoints
 // ----------------------------------------------------
-// POST /api/leads - User/Visitor submits Lead (Protected by Rate Limiter)
-router.post('/', leadRateLimiter, createLead);
+// POST /api/leads, /api/leads/capture, /api/leads/add, /api/leads/submit, /api/leads/create
+router.post(['/', '/capture', '/add', '/submit', '/create'], leadRateLimiter, createLead);
 
 // ----------------------------------------------------
 // Admin Protected Endpoints (Direct mounting)

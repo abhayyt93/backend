@@ -31,18 +31,18 @@ const normalizeAndValidateMobile = (rawPhone) => {
 // @access  Public
 export const createLead = async (req, res, next) => {
   try {
-    const { name } = req.body;
-    const rawPhone = req.body.phoneNumber || req.body.phone || req.body.mobile;
+    const rawName = req.body.name || req.body.fullName || req.body.userName || req.body.username || req.body.first_name;
+    const rawPhone = req.body.phoneNumber || req.body.phone || req.body.mobile || req.body.mobileNumber || req.body.contact || req.body.contactNumber || req.body.phone_number;
 
     // 1. Validate Name
-    if (!name || typeof name !== 'string' || !name.trim()) {
+    if (!rawName || typeof rawName !== 'string' || !rawName.trim()) {
       return res.status(400).json({
         success: false,
         message: 'Name is required'
       });
     }
 
-    const trimmedName = name.trim();
+    const trimmedName = rawName.trim();
     if (trimmedName.length < 2 || trimmedName.length > 100) {
       return res.status(400).json({
         success: false,
