@@ -257,12 +257,6 @@ export const getDashboardData = async (req, res, next) => {
         totalNotifications,
         totalAddresses: addresses.length
       },
-      data: {
-        users,
-        orders,
-        notifications,
-        addresses
-      },
       users,
       orders,
       notifications,
