@@ -153,9 +153,10 @@ export const sendToUser = async ({
       }
     }
 
-    // Save to NotificationHistory
+    // Save to NotificationHistory (exclude repetitive hourly hydration/inactivity reminders from cluttering history)
     let historyRecord = null;
-    if (saveHistory) {
+    const shouldSaveHistory = saveHistory && category !== 'hydration' && category !== 'inactivity';
+    if (shouldSaveHistory) {
       try {
         historyRecord = await NotificationHistory.create({
           user: user._id,
