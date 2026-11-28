@@ -126,6 +126,19 @@ export const sendToUser = async ({
     // Save In-App notification
     if (saveInApp) {
       try {
+        // If this is a recurring hourly health reminder (hydration / inactivity), remove previous unread reminder
+        // of the same category for this user so we don't stack 12 duplicate reminders per day into the DB
+        if (category === 'hydration' || category === 'inactivity') {
+          await Notification.deleteMany({
+            user: user._id,
+            $or: [
+              { 'data.category': category },
+              { title: title }
+            ],
+            isRead: false,
+          });
+        }
+
         await Notification.create({
           user: user._id,
           title,

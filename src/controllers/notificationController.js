@@ -10,8 +10,11 @@ let deletedNotificationIds = [];
 // @access  Private
 const getNotifications = async (req, res, next) => {
   try {
+    const limit = parseInt(req.query.limit, 10) || 50;
     const notifications = await Notification.find({ user: req.user.id })
-      .sort({ createdAt: -1 }); // Newest first
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
 
     // Filter out notifications that were deleted in-memory
     const activeNotifications = notifications.filter(

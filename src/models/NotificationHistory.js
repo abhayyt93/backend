@@ -92,6 +92,8 @@ const notificationHistorySchema = new mongoose.Schema(
 notificationHistorySchema.index({ user: 1, createdAt: -1 });
 notificationHistorySchema.index({ user: 1, category: 1, createdAt: -1 });
 notificationHistorySchema.index({ user: 1, isRead: 1 });
+// Auto-expire notification histories after 14 days in MongoDB
+notificationHistorySchema.index({ createdAt: 1 }, { expireAfterSeconds: 14 * 24 * 60 * 60 });
 
 const NotificationHistory = mongoose.model('NotificationHistory', notificationHistorySchema);
 

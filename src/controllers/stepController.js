@@ -1,5 +1,7 @@
 import StepLog from '../models/StepLog.js';
 import User from '../models/User.js';
+import Notification from '../models/Notification.js';
+import NotificationHistory from '../models/NotificationHistory.js';
 
 // Helper: Format Date to YYYY-MM-DD
 const formatDateString = (dateObj) => {
@@ -345,14 +347,29 @@ export const trimAllUsersDailyActivities = async (todayStr = getTodayDateString(
   }
 };
 
+// Helper: Automatically prune notifications & histories older than 14 days and cap user in-app inbox
+export const cleanOldNotificationsAndHistories = async () => {
+  try {
+    const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    const nRes = await Notification.deleteMany({ createdAt: { $lt: fourteenDaysAgo } });
+    const hRes = await NotificationHistory.deleteMany({ createdAt: { $lt: fourteenDaysAgo } });
+    if (nRes.deletedCount > 0 || hRes.deletedCount > 0) {
+      console.log(`🧹 [Notif Auto-Cleanup] Purged ${nRes.deletedCount} notifications and ${hRes.deletedCount} histories older than 14 days.`);
+    }
+  } catch (err) {
+    console.error('❌ [Notif Auto-Cleanup Error]:', err.message);
+  }
+};
+
 // Helper: Initialize background timer to automatically trigger midnight reset at 00:00:00 IST
 export const initMidnightResetScheduler = () => {
   let lastCheckedISTDate = getTodayDateString();
   console.log(`⏰ [MIDNIGHT SCHEDULER] Initialized. Current IST Date: ${lastCheckedISTDate}. Checking every 30 seconds for midnight transition.`);
 
-  // Clean any ghost baselines and prune dailyActivities older than 1 week immediately on server boot
+  // Clean any ghost baselines, prune dailyActivities older than 1 week, and clean stale notifications immediately on boot
   cleanGhostBaselines(lastCheckedISTDate).catch(err => console.error('Error in initial cleanGhostBaselines:', err));
   trimAllUsersDailyActivities(lastCheckedISTDate).catch(err => console.error('Error in initial trimAllUsersDailyActivities:', err));
+  cleanOldNotificationsAndHistories().catch(err => console.error('Error in initial cleanOldNotificationsAndHistories:', err));
 
   setInterval(async () => {
     try {
@@ -363,6 +380,7 @@ export const initMidnightResetScheduler = () => {
         await resetAllUsersForNewDay(currentISTDate);
         await cleanGhostBaselines(currentISTDate);
         await trimAllUsersDailyActivities(currentISTDate);
+        await cleanOldNotificationsAndHistories();
       }
     } catch (err) {
       console.error('❌ [MIDNIGHT SCHEDULER] Error in scheduler loop:', err);

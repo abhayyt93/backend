@@ -33,6 +33,10 @@ const notificationSchema = new mongoose.Schema(
   }
 );
 
+// Auto-expire notifications after 14 days in MongoDB (14 days * 24h * 60m * 60s)
+notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 14 * 24 * 60 * 60 });
+notificationSchema.index({ user: 1, createdAt: -1 });
+
 const Notification = mongoose.model('Notification', notificationSchema);
 
 export default Notification;
