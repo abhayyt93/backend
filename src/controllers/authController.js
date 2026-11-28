@@ -1,6 +1,5 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
-import Lead from '../models/Lead.js';
 import OTP from '../models/OTP.js';
 import Notification from '../models/Notification.js';
 import AppConfig from '../models/AppConfig.js';
@@ -354,18 +353,6 @@ const signupVerify = async (req, res, next) => {
 
     const user = await User.create(newUserObj);
 
-    // Sync newly registered user to leads collection
-    if (user.phoneNumber) {
-      const cleanPhone = String(user.phoneNumber).replace(/[^\d]/g, '').slice(-10);
-      if (/^[6-9]\d{9}$/.test(cleanPhone)) {
-        Lead.findOneAndUpdate(
-          { phoneNumber: cleanPhone },
-          { $setOnInsert: { name: user.name || 'User', phoneNumber: cleanPhone, status: 'New', notes: 'Registered App User' } },
-          { upsert: true }
-        ).catch(() => {});
-      }
-    }
-
     // Delete OTP records after successful registration
     await OTP.deleteMany(otpQuery);
 
@@ -645,18 +632,6 @@ const loginVerify = async (req, res, next) => {
           ? { email: identifier.toLowerCase() } 
           : { phoneNumber: identifier.startsWith('+') ? identifier : `+91${identifier.replace(/\D/g, '').slice(-10)}` }),
       });
-
-      // Sync auto-created login user to leads collection
-      if (user.phoneNumber) {
-        const cleanPhone = String(user.phoneNumber).replace(/[^\d]/g, '').slice(-10);
-        if (/^[6-9]\d{9}$/.test(cleanPhone)) {
-          Lead.findOneAndUpdate(
-            { phoneNumber: cleanPhone },
-            { $setOnInsert: { name: user.name || 'User', phoneNumber: cleanPhone, status: 'New', notes: 'Logged in User' } },
-            { upsert: true }
-          ).catch(() => {});
-        }
-      }
     }
 
     // Detect from user-agent if missing or incorrect
