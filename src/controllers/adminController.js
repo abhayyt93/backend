@@ -19,6 +19,10 @@ import {
   sendPaymentPendingFailedSMS
 } from '../config/smsService.js';
 import { sendPushNotification, sendMulticastNotification } from '../config/firebase.js';
+import Report from '../models/Report.js';
+import Post from '../models/Post.js';
+import BlockedUser from '../models/BlockedUser.js';
+import { cascadeDeleteUserData } from './userController.js';
 
 // Generate JWT token
 const generateToken = (id) => {
@@ -267,24 +271,21 @@ export const getDashboardData = async (req, res, next) => {
   }
 };
 
-// @desc    Delete a user
+// @desc    Delete a user (with cascading data & media cleanup)
 // @route   DELETE /api/admin/users/:id
 // @access  Private/Admin
 export const deleteUser = async (req, res, next) => {
   try {
-    const user = await User.findById(req.params.id);
+    const deleted = await cascadeDeleteUserData(req.params.id);
 
-    if (!user) {
+    if (!deleted) {
       res.status(404);
       throw new Error('User not found');
     }
 
-    // Optionally: Delete their orders too, or keep them for records.
-    await User.findByIdAndDelete(req.params.id);
-
     res.status(200).json({
       success: true,
-      message: 'User deleted successfully'
+      message: 'User and all associated data deleted successfully'
     });
   } catch (error) {
     next(error);
@@ -1219,6 +1220,74 @@ export const deleteAppConfig = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: 'App configuration deleted successfully'
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    List reported UGC content for admin moderation review (Guideline 1.2)
+// @route   GET /api/admin/content-reports
+// @access  Private/Admin
+export const getContentReports = async (req, res, next) => {
+  try {
+    const { status } = req.query;
+    const filter = status ? { status } : {};
+
+    const reports = await Report.find(filter)
+      .populate('reporter_user_id', 'name email phoneNumber')
+      .populate('reported_user_id', 'name email phoneNumber isBlocked')
+      .sort({ created_at: -1 })
+      .lean();
+
+    res.status(200).json({
+      success: true,
+      count: reports.length,
+      reports,
+      data: reports,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Review / act on a reported UGC item within 24h (remove content or block user)
+// @route   PUT /api/admin/content-reports/:id
+// @access  Private/Admin
+export const updateContentReportStatus = async (req, res, next) => {
+  try {
+    const report = await Report.findById(req.params.id);
+    if (!report) {
+      return res.status(404).json({ success: false, message: 'Report not found' });
+    }
+
+    const { status, admin_notes, action } = req.body || {};
+
+    if (action === 'remove_content') {
+      if (report.content_type === 'post') {
+        await Post.findByIdAndDelete(report.content_id);
+      } else if (report.content_type === 'comment') {
+        await Post.updateOne(
+          { 'comments._id': report.content_id },
+          { $pull: { comments: { _id: report.content_id } } }
+        );
+      }
+      report.status = 'removed';
+    } else if (action === 'block_user' && report.reported_user_id) {
+      await User.findByIdAndUpdate(report.reported_user_id, { isBlocked: true });
+      report.status = 'resolved';
+    } else if (status) {
+      report.status = status;
+    }
+
+    if (admin_notes !== undefined) report.admin_notes = admin_notes;
+    report.reviewed_at = new Date();
+    await report.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Content report updated successfully',
+      report,
     });
   } catch (error) {
     next(error);

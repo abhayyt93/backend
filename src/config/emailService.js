@@ -135,4 +135,26 @@ const sendAdminForgotPasswordOTP = async (toEmail, otp) => {
   }
 };
 
-export { sendOTPEmail, sendLoginOTP, sendAdminForgotPasswordOTP };
+const sendContentReportAlertEmail = async ({ report, reporter, reportedUser }) => {
+  try {
+    const adminEmail = process.env.ADMIN_ALERT_EMAIL || process.env.EMAIL_USER;
+    if (!adminEmail || !process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+      console.warn('⚠️ [ContentReport] Admin email alert skipped: SMTP credentials or admin email not configured.');
+      return;
+    }
+
+    const mailOptions = {
+      from: `"Kosmico Moderation" <${process.env.EMAIL_USER}>`,
+      to: adminEmail,
+      subject: `[Action Required within 24h] Content Reported (${report.content_type}) - ID ${report.content_id}`,
+      text: `A user has reported objectionable content.\n\nReport ID: ${report._id}\nContent Type: ${report.content_type}\nContent ID: ${report.content_id}\nReason: ${report.reason}\nDetails: ${report.details || 'N/A'}\nReporter: ${reporter?.name || 'User'} (${reporter?._id})\nReported User: ${reportedUser?.name || 'Unknown'} (${report.reported_user_id || 'N/A'})\nSubmitted At: ${report.created_at}\n\nPlease review and take action within 24 hours per App Store Guideline 1.2.`,
+    };
+
+    const info = await getTransporter().sendMail(mailOptions);
+    console.log(`✅ [ContentReport] Admin alert email sent (${info.messageId})`);
+  } catch (error) {
+    console.error('❌ [ContentReport] Failed to send admin alert email:', error.message);
+  }
+};
+
+export { sendOTPEmail, sendLoginOTP, sendAdminForgotPasswordOTP, sendContentReportAlertEmail };

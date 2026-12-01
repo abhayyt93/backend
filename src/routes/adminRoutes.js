@@ -29,7 +29,9 @@ import {
   deleteAppConfig,
   getAdminNotifications,
   getAdminUsers,
-  getAdminPayments
+  getAdminPayments,
+  getContentReports,
+  updateContentReportStatus
 } from '../controllers/adminController.js';
 import { getAdminCoupons, addCoupon, deleteCoupon, updateCoupon, toggleCouponStatus } from '../controllers/couponController.js';
 import {
@@ -145,5 +147,9 @@ router.get('/leads/:id', protectAdmin, getLeadById);
 router.put('/leads/:id', protectAdmin, updateAdminLead);
 router.patch('/leads/:id', protectAdmin, updateAdminLead);
 router.delete('/leads/:id', protectAdmin, deleteAdminLead);
+
+// Content Moderation Reports (Guideline 1.2)
+router.get('/content-reports', protectAdmin, getContentReports);
+router.put('/content-reports/:id', protectAdmin, updateContentReportStatus);
 
 export default router;

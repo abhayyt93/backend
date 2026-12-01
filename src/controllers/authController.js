@@ -100,7 +100,10 @@ const registerUser = async (req, res, next) => {
   try {
     // We accept 'identifier' (which could be email or phone) or fallback to 'email' / 'phoneNumber'
     const identifier = (req.body.identifier || req.body.email || req.body.phoneNumber || '').toString().trim();
-    const name = req.body.name || 'User';
+    const name = req.body.name !== undefined && req.body.name !== null ? req.body.name.toString().trim() : '';
+    const gender = req.body.gender !== undefined && req.body.gender !== null ? req.body.gender.toString().trim() : '';
+    const dobRaw = req.body.dateOfBirth ?? req.body.dob ?? '';
+    const dateOfBirth = dobRaw !== null && dobRaw !== undefined ? dobRaw.toString().trim() : '';
     const password = req.body.password;
 
     console.log(`📥 Received register request for: ${identifier}`);
@@ -144,6 +147,8 @@ const registerUser = async (req, res, next) => {
     // Save pending registration with OTP in database (keep previous valid records within 10 min window)
     await OTP.create({
       name,
+      gender,
+      dateOfBirth,
       otp,
       purpose: 'register',
       ...(password ? { password } : {}),
@@ -239,6 +244,11 @@ const signupVerify = async (req, res, next) => {
         name: demoUser.name,
         email: demoUser.email,
         phoneNumber: demoUser.phoneNumber,
+        gender: demoUser.gender || '',
+        dateOfBirth: demoUser.dateOfBirth || '',
+        dob: demoUser.dateOfBirth || '',
+        accepted_eula: Boolean(demoUser.accepted_eula),
+        eula_accepted_at: demoUser.eula_accepted_at || null,
         profilePicture: demoUser.profilePicture || '',
         isSubscribed: true,
         subscriptionDaysLeft: 365,
@@ -294,6 +304,11 @@ const signupVerify = async (req, res, next) => {
           name: existingUser.name,
           email: existingUser.email,
           phoneNumber: existingUser.phoneNumber,
+          gender: existingUser.gender || '',
+          dateOfBirth: existingUser.dateOfBirth || '',
+          dob: existingUser.dateOfBirth || '',
+          accepted_eula: Boolean(existingUser.accepted_eula),
+          eula_accepted_at: existingUser.eula_accepted_at || null,
           profilePicture: existingUser.profilePicture,
           isSubscribed: subStatus.isSubscribed,
           subscriptionDaysLeft: subStatus.daysLeft,
@@ -330,6 +345,11 @@ const signupVerify = async (req, res, next) => {
         name: userExists.name,
         email: userExists.email,
         phoneNumber: userExists.phoneNumber,
+        gender: userExists.gender || '',
+        dateOfBirth: userExists.dateOfBirth || '',
+        dob: userExists.dateOfBirth || '',
+        accepted_eula: Boolean(userExists.accepted_eula),
+        eula_accepted_at: userExists.eula_accepted_at || null,
         profilePicture: userExists.profilePicture,
         isSubscribed: subStatus.isSubscribed,
         subscriptionDaysLeft: subStatus.daysLeft,
@@ -340,8 +360,19 @@ const signupVerify = async (req, res, next) => {
       });
     }
 
-    // Create user
-    const newUserObj = { name: otpRecord.name || body.name || nested.name || 'User' };
+    // Create user (non-essential fields like name, phoneNumber, gender, dateOfBirth are optional)
+    const optionalName = (otpRecord.name ?? body.name ?? nested.name ?? '').toString().trim();
+    const optionalGender = (otpRecord.gender ?? body.gender ?? nested.gender ?? '').toString().trim();
+    const optionalDob = (otpRecord.dateOfBirth ?? body.dateOfBirth ?? body.dob ?? nested.dateOfBirth ?? nested.dob ?? '').toString().trim();
+    const acceptedEula = Boolean(body.accepted_eula ?? nested.accepted_eula ?? false);
+
+    const newUserObj = {
+      name: optionalName,
+      gender: optionalGender,
+      dateOfBirth: optionalDob,
+      accepted_eula: acceptedEula,
+      eula_accepted_at: acceptedEula ? new Date() : null,
+    };
     if (isEmailIdentifier) {
       newUserObj.email = identifier.toLowerCase();
     } else {
@@ -361,6 +392,11 @@ const signupVerify = async (req, res, next) => {
       name: user.name,
       email: user.email,
       phoneNumber: user.phoneNumber,
+      gender: user.gender || '',
+      dateOfBirth: user.dateOfBirth || '',
+      dob: user.dateOfBirth || '',
+      accepted_eula: Boolean(user.accepted_eula),
+      eula_accepted_at: user.eula_accepted_at || null,
       profilePicture: user.profilePicture,
       stepGoal: user.stepGoal || 10000,
       todaySteps: user.todaySteps || 0,
@@ -536,6 +572,11 @@ const loginVerify = async (req, res, next) => {
         name: demoUser.name,
         email: demoUser.email,
         phoneNumber: demoUser.phoneNumber,
+        gender: demoUser.gender || '',
+        dateOfBirth: demoUser.dateOfBirth || '',
+        dob: demoUser.dateOfBirth || '',
+        accepted_eula: Boolean(demoUser.accepted_eula),
+        eula_accepted_at: demoUser.eula_accepted_at || null,
         profilePicture: demoUser.profilePicture || '',
         isSubscribed: true,
         subscriptionDaysLeft: 365,
@@ -596,6 +637,11 @@ const loginVerify = async (req, res, next) => {
           name: recentUser.name,
           email: recentUser.email,
           phoneNumber: recentUser.phoneNumber,
+          gender: recentUser.gender || '',
+          dateOfBirth: recentUser.dateOfBirth || '',
+          dob: recentUser.dateOfBirth || '',
+          accepted_eula: Boolean(recentUser.accepted_eula),
+          eula_accepted_at: recentUser.eula_accepted_at || null,
           profilePicture: recentUser.profilePicture,
           isSubscribed: subStatus.isSubscribed,
           subscriptionDaysLeft: subStatus.daysLeft,
@@ -625,9 +671,11 @@ const loginVerify = async (req, res, next) => {
     }
 
     if (!user) {
-      // Auto-create user if record not found
+      // Auto-create user if record not found (non-essential fields optional)
       user = await User.create({
-        name: otpRecord.name || body.name || nested.name || 'User',
+        name: (otpRecord.name ?? body.name ?? nested.name ?? '').toString().trim(),
+        gender: (otpRecord.gender ?? body.gender ?? nested.gender ?? '').toString().trim(),
+        dateOfBirth: (otpRecord.dateOfBirth ?? body.dateOfBirth ?? body.dob ?? nested.dateOfBirth ?? nested.dob ?? '').toString().trim(),
         ...(isEmailIdentifier 
           ? { email: identifier.toLowerCase() } 
           : { phoneNumber: identifier.startsWith('+') ? identifier : `+91${identifier.replace(/\D/g, '').slice(-10)}` }),
@@ -698,6 +746,11 @@ const loginVerify = async (req, res, next) => {
       name: user.name,
       email: user.email,
       phoneNumber: user.phoneNumber,
+      gender: user.gender || '',
+      dateOfBirth: user.dateOfBirth || '',
+      dob: user.dateOfBirth || '',
+      accepted_eula: Boolean(user.accepted_eula),
+      eula_accepted_at: user.eula_accepted_at || null,
       profilePicture: user.profilePicture,
       isSubscribed: subStatus.isSubscribed,
       subscriptionDaysLeft: subStatus.daysLeft,
@@ -803,6 +856,11 @@ const getUserProfile = async (req, res, next) => {
         name: user.name,
         email: user.email,
         phoneNumber: user.phoneNumber,
+        gender: user.gender || '',
+        dateOfBirth: user.dateOfBirth || '',
+        dob: user.dateOfBirth || '',
+        accepted_eula: Boolean(user.accepted_eula),
+        eula_accepted_at: user.eula_accepted_at || null,
         profilePicture: user.profilePicture,
         isSubscribed: subStatus.isSubscribed,
         subscriptionDaysLeft: subStatus.daysLeft,
@@ -919,22 +977,30 @@ const updateUserProfile = async (req, res, next) => {
     const user = await User.findById(req.user.id);
 
     if (user) {
-      if (req.body.name !== undefined && req.body.name.trim() !== '') {
-        user.name = req.body.name.trim();
+      // Non-essential fields (name, phoneNumber, gender, dateOfBirth/dob) are optional
+      if (req.body.name !== undefined) {
+        user.name = (req.body.name ?? '').toString().trim();
+      }
+      if (req.body.gender !== undefined) {
+        user.gender = (req.body.gender ?? '').toString().trim();
+      }
+      if (req.body.dateOfBirth !== undefined || req.body.dob !== undefined) {
+        const dobVal = req.body.dateOfBirth !== undefined ? req.body.dateOfBirth : req.body.dob;
+        user.dateOfBirth = (dobVal ?? '').toString().trim();
       }
 
       const hasEmailInReq = req.body.email !== undefined;
       const hasPhoneInReq = req.body.phoneNumber !== undefined;
 
-      const trimmedEmail = hasEmailInReq ? req.body.email.toString().trim() : undefined;
-      const trimmedPhone = hasPhoneInReq ? req.body.phoneNumber.toString().trim() : undefined;
+      const trimmedEmail = hasEmailInReq ? (req.body.email ?? '').toString().trim() : undefined;
+      const trimmedPhone = hasPhoneInReq ? (req.body.phoneNumber ?? '').toString().trim() : undefined;
 
       // Calculate future email and phone values
       const nextEmail = hasEmailInReq ? (trimmedEmail || undefined) : (user.email || undefined);
       const nextPhone = hasPhoneInReq ? (trimmedPhone || undefined) : (user.phoneNumber || undefined);
 
-      // Ensure user keeps at least one contact method
-      if (!nextEmail && !nextPhone) {
+      // Ensure user keeps at least one login identifier only if explicitly clearing contact fields
+      if ((hasEmailInReq || hasPhoneInReq) && !nextEmail && !nextPhone) {
         res.status(400);
         throw new Error('At least one contact method (email or phone number) is required.');
       }
@@ -1036,6 +1102,11 @@ const updateUserProfile = async (req, res, next) => {
         name: updatedUser.name,
         email: updatedUser.email || '',
         phoneNumber: updatedUser.phoneNumber || '',
+        gender: updatedUser.gender || '',
+        dateOfBirth: updatedUser.dateOfBirth || '',
+        dob: updatedUser.dateOfBirth || '',
+        accepted_eula: Boolean(updatedUser.accepted_eula),
+        eula_accepted_at: updatedUser.eula_accepted_at || null,
         profilePicture: updatedUser.profilePicture || '',
         isSubscribed: updatedUser.isSubscribed,
       });

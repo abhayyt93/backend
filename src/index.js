@@ -35,6 +35,9 @@ import leadRoutes from './routes/leadRoutes.js';
 import notificationPreferencesRoutes from './routes/notificationPreferences.js';
 import notificationAnalysisRoutes from './routes/notificationAnalysis.js';
 import notificationHistoryRoutes from './routes/notificationHistory.js';
+import userRoutes from './routes/userRoutes.js';
+import contentRoutes from './routes/contentRoutes.js';
+import commentRoutes from './routes/commentRoutes.js';
 import { initNotificationScheduler } from './services/notificationScheduler.js';
 import './config/firebase.js';
 
@@ -86,6 +89,9 @@ app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
 // Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/user', userRoutes);
+app.use('/api/content', contentRoutes);
+app.use('/api/comments', commentRoutes);
 app.use('/api/address', addressRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/notification', notificationRoutes); // Alias

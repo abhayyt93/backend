@@ -5,7 +5,21 @@ const userSchema = new mongoose.Schema(
   {
     name: {
       type: String,
-      required: [true, 'Please add a name'],
+      required: false,
+      default: '',
+      trim: true,
+    },
+    gender: {
+      type: String,
+      required: false,
+      default: '',
+      trim: true,
+    },
+    dateOfBirth: {
+      type: String,
+      required: false,
+      default: '',
+      trim: true,
     },
     email: {
       type: String,
@@ -167,6 +181,14 @@ const userSchema = new mongoose.Schema(
     fcmPlatform: {
       type: String,
       default: ''
+    },
+    accepted_eula: {
+      type: Boolean,
+      default: false
+    },
+    eula_accepted_at: {
+      type: Date,
+      default: null
     }
   },
   {

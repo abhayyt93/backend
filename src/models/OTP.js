@@ -22,6 +22,15 @@ const otpSchema = new mongoose.Schema({
   },
   name: {
     type: String,
+    default: '',
+  },
+  gender: {
+    type: String,
+    default: '',
+  },
+  dateOfBirth: {
+    type: String,
+    default: '',
   },
   password: {
     type: String,

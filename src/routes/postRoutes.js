@@ -7,6 +7,7 @@ import {
   updatePost,
   deletePost,
   toggleLike,
+  getComments,
   addComment,
   addFriend,
   sendFriendRequest,
@@ -22,6 +23,7 @@ const router = express.Router();
 
 // Routes
 router.post('/', protect, upload.any(), createPost);
+router.get('/', protect, getFeed);
 router.get('/feed', protect, getFeed);
 router.get('/user/:userId', protect, getUserPosts);
 // Friend Request System (New)
@@ -39,6 +41,7 @@ router.delete('/:id', protect, deletePost);
 
 // Interactions
 router.post('/:id/like', protect, toggleLike);
+router.get('/:id/comments', protect, getComments);
 router.post('/:id/comments', protect, addComment);
 
 // Legacy Testing route to add friends directly (Fallback for old app versions)

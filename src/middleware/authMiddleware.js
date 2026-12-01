@@ -61,4 +61,48 @@ const protect = async (req, res, next) => {
   return res.status(401).json({ message: 'Not authorized, please login' });
 };
 
-export { protect };
+/**
+ * Strict JWT authentication middleware without query/body userId fallback.
+ * Used for sensitive user operations (account deletion, EULA acceptance, moderation).
+ */
+const protectStrict = async (req, res, next) => {
+  let token;
+  const authHeader = req.headers.authorization || req.headers.Authorization;
+
+  if (authHeader) {
+    if (/^bearer\s+/i.test(authHeader)) {
+      token = authHeader.replace(/^bearer\s+/i, '').trim();
+    } else {
+      token = authHeader.trim();
+    }
+  } else if (req.headers['x-auth-token']) {
+    token = req.headers['x-auth-token'].trim();
+  } else if (req.headers['token']) {
+    token = req.headers['token'].trim();
+  } else if (req.query && req.query.token) {
+    token = req.query.token.trim();
+  }
+
+  if (token && typeof token === 'string') {
+    token = token.replace(/^["']|["']$/g, '').trim();
+  }
+
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Not authorized, authentication token required' });
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.id).select('-password');
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Not authorized, user account not found' });
+    }
+    req.user = user;
+    return next();
+  } catch (error) {
+    console.error('Strict JWT Verification Error:', error.message);
+    return res.status(401).json({ success: false, message: 'Not authorized, invalid or expired token' });
+  }
+};
+
+export { protect, protectStrict };
