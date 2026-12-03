@@ -87,6 +87,23 @@ const getPhoneVariants = (phone) => {
   return Array.from(variants);
 };
 
+// Helper: Extract full name cleanly from any common payload alias
+const extractFullName = (body = {}, nested = {}, query = {}) => {
+  return (
+    body.fullName ??
+    body.full_name ??
+    body.name ??
+    body.userName ??
+    nested.fullName ??
+    nested.full_name ??
+    nested.name ??
+    nested.userName ??
+    query.fullName ??
+    query.name ??
+    ''
+  ).toString().trim();
+};
+
 // Helper: Fetch user's saved addresses safely (most recently updated first)
 const getUserAddresses = async (userId) => {
   try {
@@ -487,7 +504,7 @@ const loginUser = async (req, res, next) => {
     }
 
     const otpPurpose = authType === 'register' ? 'register' : (authType === 'auto' || !user ? 'auto' : 'login');
-    const optionalName = (body.name ?? nested.name ?? '').toString().trim();
+    const optionalName = extractFullName(body, nested, req.query);
     const optionalGender = (body.gender ?? nested.gender ?? '').toString().trim();
     const optionalDob = (body.dateOfBirth ?? body.dob ?? nested.dateOfBirth ?? nested.dob ?? '').toString().trim();
 
@@ -736,17 +753,24 @@ const loginVerify = async (req, res, next) => {
     }
 
     let isNewUser = false;
+    const incomingName = extractFullName(body, nested, req.query);
+    const resolvedOtpName = (otpRecord.name || '').toString().trim();
+    const resolvedFullName = incomingName || resolvedOtpName;
+
     if (!user) {
       isNewUser = true;
       // Auto-create user if record not found (non-essential fields optional)
       user = await User.create({
-        name: (otpRecord.name ?? body.name ?? nested.name ?? '').toString().trim(),
-        gender: (otpRecord.gender ?? body.gender ?? nested.gender ?? '').toString().trim(),
-        dateOfBirth: (otpRecord.dateOfBirth ?? body.dateOfBirth ?? body.dob ?? nested.dateOfBirth ?? nested.dob ?? '').toString().trim(),
+        name: resolvedFullName,
+        gender: (otpRecord.gender || body.gender || nested.gender || '').toString().trim(),
+        dateOfBirth: (otpRecord.dateOfBirth || body.dateOfBirth || body.dob || nested.dateOfBirth || nested.dob || '').toString().trim(),
         ...(isEmailIdentifier 
           ? { email: identifier.toLowerCase() } 
           : { phoneNumber: identifier.startsWith('+') ? identifier : `+91${identifier.replace(/\D/g, '').slice(-10)}` }),
       });
+    } else if ((!user.name || !user.name.trim() || user.name.trim().toLowerCase() === 'user') && resolvedFullName) {
+      // Backfill profile name if existing account had no name yet
+      user.name = resolvedFullName;
     }
 
     // Detect from user-agent if missing or incorrect
@@ -1015,11 +1039,13 @@ const resendOTP = async (req, res, next) => {
 
     // Generate new 6 digit OTP
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const optionalName = extractFullName(body, nested, req.query);
 
     // Save new OTP (keep previous OTPs in 10-minute window so delayed SMS OTPs remain valid)
     await OTP.create({
       otp,
       purpose,
+      ...(optionalName ? { name: optionalName } : {}),
       ...(isEmailIdentifier ? { email: identifier.toLowerCase() } : { phoneNumber: identifier }),
       createdAt: new Date(),
     });
@@ -1053,9 +1079,9 @@ const updateUserProfile = async (req, res, next) => {
     const user = await User.findById(req.user.id);
 
     if (user) {
-      // Non-essential fields (name, phoneNumber, gender, dateOfBirth/dob) are optional
-      if (req.body.name !== undefined) {
-        user.name = (req.body.name ?? '').toString().trim();
+      // Non-essential fields (name/fullName, phoneNumber, gender, dateOfBirth/dob) are optional
+      if (req.body.fullName !== undefined || req.body.full_name !== undefined || req.body.name !== undefined) {
+        user.name = (req.body.fullName ?? req.body.full_name ?? req.body.name ?? '').toString().trim();
       }
       if (req.body.gender !== undefined) {
         user.gender = (req.body.gender ?? '').toString().trim();

@@ -1,5 +1,20 @@
 import Saveaddress from '../models/Saveaddress.js';
 import Notification from '../models/Notification.js';
+import User from '../models/User.js';
+
+// Helper: Backfill User.name from address fullName if profile has no name yet
+const syncUserNameIfMissing = async (userId, fullName) => {
+  try {
+    const trimmed = (fullName || '').toString().trim();
+    if (!userId || !trimmed) return;
+    await User.updateOne(
+      { _id: userId, $or: [{ name: '' }, { name: 'User' }, { name: null }, { name: { $exists: false } }] },
+      { $set: { name: trimmed } }
+    );
+  } catch (e) {
+    // Non-blocking fallback
+  }
+};
 
 // @desc    Add new address
 // @route   POST /api/address
@@ -25,6 +40,7 @@ const addAddress = async (req, res, next) => {
       address.pincode = pincode;
       address.phoneNumber = phoneNumber;
       await address.save();
+      await syncUserNameIfMissing(req.user.id, fullName);
 
       // Create temporary in-app notification (auto-expires in 2 hours)
       await Notification.deleteMany({
@@ -55,6 +71,7 @@ const addAddress = async (req, res, next) => {
       pincode,
       phoneNumber
     });
+    await syncUserNameIfMissing(req.user.id, fullName);
 
     // Create temporary in-app notification (auto-expires in 2 hours)
     await Notification.deleteMany({
