@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import OTP from '../models/OTP.js';
+import Saveaddress from '../models/Saveaddress.js';
 import Notification from '../models/Notification.js';
 import AppConfig from '../models/AppConfig.js';
 import StepLog from '../models/StepLog.js';
@@ -84,6 +85,16 @@ const getPhoneVariants = (phone) => {
     variants.add(`0${last10}`);
   }
   return Array.from(variants);
+};
+
+// Helper: Fetch user's saved addresses safely (most recently updated first)
+const getUserAddresses = async (userId) => {
+  try {
+    if (!userId) return [];
+    return await Saveaddress.find({ user: userId }).sort({ updatedAt: -1 });
+  } catch (e) {
+    return [];
+  }
 };
 
 // Generate JWT token
@@ -340,6 +351,7 @@ const signupVerify = async (req, res, next) => {
       await OTP.deleteMany(otpQuery);
       await User.updateOne({ _id: userExists._id }, { $set: { updatedAt: new Date() } });
       const subStatus = await userExists.checkSubscriptionValidity();
+      const addresses = await getUserAddresses(userExists._id);
       return res.status(200).json({
         _id: userExists._id,
         name: userExists.name,
@@ -355,6 +367,9 @@ const signupVerify = async (req, res, next) => {
         subscriptionDaysLeft: subStatus.daysLeft,
         stepGoal: userExists.stepGoal || 10000,
         todaySteps: userExists.todaySteps || 0,
+        isNewUser: false,
+        addresses,
+        defaultAddress: addresses[0] || null,
         token: generateToken(userExists._id),
         message: 'Login successful!',
       });
@@ -400,6 +415,9 @@ const signupVerify = async (req, res, next) => {
       profilePicture: user.profilePicture,
       stepGoal: user.stepGoal || 10000,
       todaySteps: user.todaySteps || 0,
+      isNewUser: true,
+      addresses: [],
+      defaultAddress: null,
       token: generateToken(user._id),
       message: 'Account created successfully!',
     });
@@ -442,6 +460,12 @@ const loginUser = async (req, res, next) => {
       throw new Error('Please enter your email or phone number');
     }
 
+    const authType = (body.type || body.purpose || nested.type || nested.purpose || req.query.type || 'auto')
+      .toString()
+      .trim()
+      .toLowerCase();
+    const strictLogin = Boolean(body.strictLogin || nested.strictLogin || authType === 'strict_login');
+
     const isEmailIdentifier = isEmail(identifier);
     const phoneList = getPhoneVariants(identifier);
     const query = isEmailIdentifier 
@@ -457,10 +481,15 @@ const loginUser = async (req, res, next) => {
       }
     }
 
-    if (!user) {
+    if (!user && strictLogin) {
       res.status(404);
       throw new Error('No account found with this ' + (isEmailIdentifier ? 'email' : 'phone number') + '. Please signup first.');
     }
+
+    const otpPurpose = authType === 'register' ? 'register' : (authType === 'auto' || !user ? 'auto' : 'login');
+    const optionalName = (body.name ?? nested.name ?? '').toString().trim();
+    const optionalGender = (body.gender ?? nested.gender ?? '').toString().trim();
+    const optionalDob = (body.dateOfBirth ?? body.dob ?? nested.dateOfBirth ?? nested.dob ?? '').toString().trim();
 
     // Demo reviewer bypass in login
     if (isDemoAccount(identifier)) {
@@ -469,11 +498,18 @@ const loginUser = async (req, res, next) => {
       });
       await OTP.create({
         otp: DEMO_OTP,
-        purpose: 'login',
+        purpose: otpPurpose,
+        name: optionalName,
+        gender: optionalGender,
+        dateOfBirth: optionalDob,
         ...(isEmailIdentifier ? { email: identifier.toLowerCase() } : { phoneNumber: identifier }),
         createdAt: new Date(),
       });
-      return res.status(200).json({ message: 'Demo OTP is ' + DEMO_OTP });
+      return res.status(200).json({
+        message: 'Demo OTP is ' + DEMO_OTP,
+        isNewUser: !user,
+        type: otpPurpose,
+      });
     }
 
     // Generate 6 digit OTP
@@ -482,18 +518,37 @@ const loginUser = async (req, res, next) => {
     // Save new OTP (keep previous valid OTPs within 10-minute window so delayed SMS OTPs remain valid)
     await OTP.create({
       otp,
-      purpose: 'login',
+      purpose: otpPurpose,
+      name: optionalName,
+      gender: optionalGender,
+      dateOfBirth: optionalDob,
       ...(isEmailIdentifier ? { email: identifier.toLowerCase() } : { phoneNumber: identifier }),
       createdAt: new Date(),
     });
 
-    // Send login OTP
+    // Send login/auto OTP
     if (isEmailIdentifier) {
-      await sendLoginOTP(identifier, otp);
-      res.status(200).json({ message: 'Login OTP sent to your email.' });
+      if (user) {
+        await sendLoginOTP(identifier, otp);
+      } else {
+        await sendOTPEmail(identifier, otp);
+      }
+      res.status(200).json({
+        message: 'Login OTP sent to your email.',
+        isNewUser: !user,
+        type: otpPurpose,
+      });
     } else {
-      await sendSMSLoginOTP(identifier, otp);
-      res.status(200).json({ message: 'Login OTP sent via SMS to your mobile number.' });
+      if (user) {
+        await sendSMSLoginOTP(identifier, otp);
+      } else {
+        await sendSMSOTP(identifier, otp);
+      }
+      res.status(200).json({
+        message: 'Login OTP sent via SMS to your mobile number.',
+        isNewUser: !user,
+        type: otpPurpose,
+      });
     }
   } catch (error) {
     next(error);
@@ -559,7 +614,9 @@ const loginVerify = async (req, res, next) => {
       let demoUser = await User.findOne(
         isEmailIdentifier ? { email: identifier.toLowerCase() } : { phoneNumber: { $in: phoneList } }
       );
+      let isDemoNewUser = false;
       if (!demoUser) {
+        isDemoNewUser = true;
         demoUser = await User.create({
           name: 'Apple Reviewer',
           ...(isEmailIdentifier ? { email: identifier.toLowerCase() } : { phoneNumber: identifier.startsWith('+') ? identifier : '+91' + identifier.replace(/\D/g, '').slice(-10) }),
@@ -567,6 +624,7 @@ const loginVerify = async (req, res, next) => {
           subscriptionActivatedAt: new Date()
         });
       }
+      const demoAddresses = await getUserAddresses(demoUser._id);
       return res.status(200).json({
         _id: demoUser._id,
         name: demoUser.name,
@@ -582,6 +640,9 @@ const loginVerify = async (req, res, next) => {
         subscriptionDaysLeft: 365,
         stepGoal: demoUser.stepGoal || 10000,
         todaySteps: 5420,
+        isNewUser: isDemoNewUser,
+        addresses: demoAddresses,
+        defaultAddress: demoAddresses[0] || null,
         token: generateToken(demoUser._id),
         message: 'Login successful!',
         app_version_info: null
@@ -632,6 +693,7 @@ const loginVerify = async (req, res, next) => {
         await User.updateOne({ _id: recentUser._id }, { $set: { updatedAt: new Date() } });
         const subStatus = await recentUser.checkSubscriptionValidity();
         const userSteps = await getUserTodaySteps(recentUser._id);
+        const recentAddresses = await getUserAddresses(recentUser._id);
         return res.status(200).json({
           _id: recentUser._id,
           name: recentUser.name,
@@ -647,6 +709,9 @@ const loginVerify = async (req, res, next) => {
           subscriptionDaysLeft: subStatus.daysLeft,
           stepGoal: recentUser.stepGoal || 10000,
           todaySteps: userSteps,
+          isNewUser: false,
+          addresses: recentAddresses,
+          defaultAddress: recentAddresses[0] || null,
           token: generateToken(recentUser._id),
           message: 'Login successful!',
           app_version_info: null
@@ -670,7 +735,9 @@ const loginVerify = async (req, res, next) => {
       }
     }
 
+    let isNewUser = false;
     if (!user) {
+      isNewUser = true;
       // Auto-create user if record not found (non-essential fields optional)
       user = await User.create({
         name: (otpRecord.name ?? body.name ?? nested.name ?? '').toString().trim(),
@@ -739,6 +806,7 @@ const loginVerify = async (req, res, next) => {
     // Check subscription validity
     const subStatus = await user.checkSubscriptionValidity();
     const userTodaySteps = await getUserTodaySteps(user._id);
+    const addresses = await getUserAddresses(user._id);
 
     // Return user data with JWT token → Frontend takes user to Home Screen
     res.status(200).json({
@@ -757,8 +825,11 @@ const loginVerify = async (req, res, next) => {
       stepGoal: user.stepGoal || 10000,
       todaySteps: userTodaySteps,
       fcmToken: user.fcmToken || '',
+      isNewUser,
+      addresses,
+      defaultAddress: addresses[0] || null,
       token: generateToken(user._id),
-      message: 'Login successful!',
+      message: isNewUser ? 'Account created and logged in successfully!' : 'Login successful!',
       app_version_info: appVersionInfo
     });
   } catch (error) {
@@ -905,36 +976,41 @@ const resendOTP = async (req, res, next) => {
       req.query.identifier ??
       ''
     ).toString().trim();
-    let { purpose } = body;
+    let rawPurpose = (body.purpose ?? body.type ?? nested.purpose ?? nested.type ?? req.query.purpose ?? req.query.type ?? 'auto')
+      .toString()
+      .trim()
+      .toLowerCase();
+    const strictLogin = Boolean(body.strictLogin || nested.strictLogin || rawPurpose === 'strict_login');
 
     if (!identifier) {
       res.status(400);
       throw new Error('Please enter email or phone number');
     }
 
-    // Default to login if purpose is not provided
-    if (!purpose) {
-      purpose = 'login';
-    }
+    const allowedPurposes = ['register', 'login', 'auto'];
+    let purpose = allowedPurposes.includes(rawPurpose) ? rawPurpose : 'auto';
 
     const isEmailIdentifier = isEmail(identifier);
 
-    // If login, check if user exists
-    if (purpose === 'login') {
-      const userQuery = isEmailIdentifier 
-        ? { email: identifier.toLowerCase() } 
-        : { phoneNumber: { $in: getPhoneVariants(identifier) } };
-      let user = await User.findOne(userQuery);
-      if (!user && !isEmailIdentifier) {
-        const digits = identifier.replace(/\D/g, '');
-        if (digits.length >= 10) {
-          user = await User.findOne({ phoneNumber: new RegExp(digits.slice(-10) + '$') });
-        }
+    // Check if user exists
+    const userQuery = isEmailIdentifier 
+      ? { email: identifier.toLowerCase() } 
+      : { phoneNumber: { $in: getPhoneVariants(identifier) } };
+    let user = await User.findOne(userQuery);
+    if (!user && !isEmailIdentifier) {
+      const digits = identifier.replace(/\D/g, '');
+      if (digits.length >= 10) {
+        user = await User.findOne({ phoneNumber: new RegExp(digits.slice(-10) + '$') });
       }
-      if (!user) {
-        res.status(404);
-        throw new Error('No account found with this ' + (isEmailIdentifier ? 'email' : 'phone number') + '. Please signup first.');
-      }
+    }
+
+    if (!user && strictLogin) {
+      res.status(404);
+      throw new Error('No account found with this ' + (isEmailIdentifier ? 'email' : 'phone number') + '. Please signup first.');
+    }
+
+    if (!user && purpose === 'login') {
+      purpose = 'auto';
     }
 
     // Generate new 6 digit OTP
@@ -948,21 +1024,21 @@ const resendOTP = async (req, res, next) => {
       createdAt: new Date(),
     });
 
-    // Send correct message based on identifier and purpose
+    // Send correct message based on identifier and whether user exists
     if (isEmailIdentifier) {
-      if (purpose === 'login') {
+      if (user && purpose !== 'register') {
         await sendLoginOTP(identifier, otp);
       } else {
         await sendOTPEmail(identifier, otp);
       }
-      res.status(200).json({ message: 'OTP resent successfully to your email.' });
+      res.status(200).json({ message: 'OTP resent successfully to your email.', isNewUser: !user });
     } else {
-      if (purpose === 'login') {
+      if (user && purpose !== 'register') {
         await sendSMSLoginOTP(identifier, otp);
       } else {
         await sendSMSOTP(identifier, otp);
       }
-      res.status(200).json({ message: 'OTP resent successfully to your mobile number.' });
+      res.status(200).json({ message: 'OTP resent successfully to your mobile number.', isNewUser: !user });
     }
   } catch (error) {
     next(error);

@@ -19,8 +19,9 @@ const router = express.Router();
 router.post('/register', registerUser);
 router.post('/signup-verify', signupVerify);
 
-// Login Routes
+// Login / Auto-OTP Routes
 router.post('/login', loginUser);
+router.post('/send-otp', loginUser);
 router.post('/login-verify', loginVerify);
 router.post('/verify-otp', loginVerify);
 router.post('/verify', loginVerify);
