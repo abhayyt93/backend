@@ -10,6 +10,7 @@ import {
   sendPaymentPendingFailedSMS,
   sendRefundUpdateSMS 
 } from '../config/smsService.js';
+import { isKreatoHubWebhookPayload, isKreatoHubOrderById } from '../utils/razorpayAppFilter.js';
 
 // @desc    Razorpay Webhook for all events
 // @route   POST /api/webhooks/razorpay
@@ -31,6 +32,12 @@ export const razorpayWebhook = async (req, res, next) => {
 
     const event = req.body.event;
     const payload = req.body.payload;
+
+    if (isKreatoHubWebhookPayload(payload)) {
+        const paymentId = payload?.payment?.entity?.id || payload?.refund?.entity?.payment_id || '';
+        console.log(`ℹ️ Webhook: Ignoring KreatoHub event (${event}${paymentId ? `, payment ${paymentId}` : ''}).`);
+        return res.status(200).json({ success: true, ignored: true });
+    }
 
     if (event === 'payment.captured') {
         const paymentEntity = payload.payment.entity;
@@ -78,6 +85,11 @@ export const razorpayWebhook = async (req, res, next) => {
         const isSubscriptionPayment = isSubNotes || isSubDesc || notes.type === 'subscription';
 
         if (isSubscriptionPayment) {
+            if (orderId && !notes.user_id && await isKreatoHubOrderById(orderId)) {
+                console.log(`ℹ️ Webhook: Ignoring KreatoHub order ${orderId} (payment ${paymentId}) detected via Razorpay order lookup.`);
+                return res.status(200).json({ success: true, ignored: true });
+            }
+
             let user = null;
 
             // 1. By orderId in subscriptionDetails

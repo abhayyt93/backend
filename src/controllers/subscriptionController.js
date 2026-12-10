@@ -2,6 +2,7 @@ import Razorpay from 'razorpay';
 import crypto from 'crypto';
 import User from '../models/User.js';
 import Setting from '../models/Setting.js';
+import { isKreatoHubEntity } from '../utils/razorpayAppFilter.js';
 
 // @desc    Create a subscription order (Razorpay) - Dynamic price from DB
 // @route   POST /api/subscription/create-order
@@ -91,7 +92,9 @@ export const verifySubscriptionPayment = async (req, res, next) => {
 
         const payment = await instance.payments.fetch(paymentId);
 
-        if (payment && (payment.status === 'captured' || payment.status === 'authorized')) {
+        if (isKreatoHubEntity(payment)) {
+          console.warn(`⚠️ Rejected KreatoHub payment ${paymentId} in Kosmico subscription verification.`);
+        } else if (payment && (payment.status === 'captured' || payment.status === 'authorized')) {
           // Check that this payment isn't already claimed by another user
           const alreadyClaimed = await User.findOne({
             subscriptionPaymentId: paymentId,

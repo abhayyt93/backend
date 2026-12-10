@@ -12,6 +12,7 @@ import {
   sendPaymentPendingFailedSMS,
   sendRefundUpdateSMS
 } from '../config/smsService.js';
+import { isKreatoHubEntity, isKreatoHubWebhookPayload, isKreatoHubOrderById } from '../utils/razorpayAppFilter.js';
 
 // ---- RAZORPAY & COD LOGIC ----
 
@@ -865,7 +866,9 @@ export const verifySubscriptionPayment = async (req, res, next) => {
 
         const payment = await instance.payments.fetch(paymentId);
 
-        if (payment && (payment.status === 'captured' || payment.status === 'authorized')) {
+        if (isKreatoHubEntity(payment)) {
+          console.warn(`⚠️ Rejected KreatoHub payment ${paymentId} in Kosmico subscription verification.`);
+        } else if (payment && (payment.status === 'captured' || payment.status === 'authorized')) {
           const alreadyClaimed = await User.findOne({
             subscriptionPaymentId: paymentId,
             _id: { $ne: user._id }
@@ -942,6 +945,12 @@ export const razorpayWebhook = async (req, res, next) => {
     const event = req.body.event;
     const payload = req.body.payload;
 
+    if (isKreatoHubWebhookPayload(payload)) {
+      const paymentId = payload?.payment?.entity?.id || payload?.refund?.entity?.payment_id || '';
+      console.log(`ℹ️ Webhook: Ignoring KreatoHub event (${event}${paymentId ? `, payment ${paymentId}` : ''}).`);
+      return res.status(200).json({ success: true, ignored: true });
+    }
+
     if (event === 'payment.captured') {
       const paymentEntity = payload.payment.entity;
       const paymentId = paymentEntity.id;
@@ -988,6 +997,11 @@ export const razorpayWebhook = async (req, res, next) => {
       const isSubscriptionPayment = isSubNotes || isSubDesc || notes.type === 'subscription';
 
       if (isSubscriptionPayment) {
+        if (orderId && !notes.user_id && await isKreatoHubOrderById(orderId)) {
+          console.log(`ℹ️ Webhook: Ignoring KreatoHub order ${orderId} (payment ${paymentId}) detected via Razorpay order lookup.`);
+          return res.status(200).json({ success: true, ignored: true });
+        }
+
         let user = null;
 
         if (orderId) {
