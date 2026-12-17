@@ -52,64 +52,28 @@ const normalizeAndValidatePhone = (rawPhone, country = '') => {
 
 const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
-const KNOWN_FIELD_ALIASES = new Set([
-  'name', 'fullName', 'full_name', 'contactName', 'contact_name', 'userName', 'username', 'firstName', 'first_name', 'lastName', 'last_name',
-  'phoneNumber', 'phone_number', 'phone', 'mobile', 'mobileNumber', 'mobile_number', 'contact', 'contactNumber', 'contact_number', 'whatsapp', 'whatsappNumber',
-  'email', 'emailAddress', 'email_address', 'workEmail', 'work_email', 'businessEmail', 'business_email',
-  'companyName', 'company_name', 'company', 'businessName', 'business_name', 'organization', 'organizationName', 'organization_name', 'brandName', 'brand_name', 'clinicName', 'clinic_name', 'firmName', 'firm_name',
-  'partnerType', 'partner_type', 'partnershipType', 'partnership_type', 'type', 'category', 'businessType', 'business_type', 'interest', 'inquiryType', 'inquiry_type', 'role',
-  'city', 'town',
-  'state', 'region', 'province',
-  'country', 'countryName', 'country_name',
-  'pincode', 'pinCode', 'pin_code', 'zip', 'zipCode', 'zip_code', 'postalCode', 'postal_code',
-  'website', 'websiteUrl', 'website_url', 'url',
-  'gstNumber', 'gst_number', 'gst', 'gstin',
-  'message', 'notes', 'description', 'query', 'comments', 'comment', 'requirements', 'remarks', 'about',
-  'source', 'status', 'adminNotes', 'ipAddress', '__proto__', 'constructor', 'prototype'
-]);
-
-const extractExtraFields = (body) => {
-  const extra = {};
-  for (const [key, val] of Object.entries(body || {})) {
-    if (KNOWN_FIELD_ALIASES.has(key)) continue;
-    if (val === undefined || val === null || String(val).trim() === '') continue;
-    if (typeof val === 'object' && !Array.isArray(val)) {
-      extra[key] = JSON.stringify(val).slice(0, 500);
-    } else if (Array.isArray(val)) {
-      extra[key] = val.map((item) => String(item).trim()).filter(Boolean).slice(0, 20);
-    } else {
-      extra[key] = String(val).trim().slice(0, 500);
-    }
-  }
-  return extra;
+const formatPartnerResponse = (partner) => {
+  const zip = partner.zipCode || partner.pincode || '';
+  return {
+    id: partner._id,
+    _id: partner._id,
+    name: partner.name,
+    companyName: partner.companyName || '',
+    city: partner.city || '',
+    state: partner.state || '',
+    country: partner.country || '',
+    zipCode: zip,
+    pincode: zip,
+    email: partner.email || '',
+    phone: partner.phoneNumber || '',
+    phoneNumber: partner.phoneNumber || '',
+    mobile: partner.phoneNumber || '',
+    status: partner.status,
+    adminNotes: partner.adminNotes || '',
+    createdAt: partner.createdAt,
+    updatedAt: partner.updatedAt
+  };
 };
-
-const formatPartnerResponse = (partner) => ({
-  id: partner._id,
-  _id: partner._id,
-  name: partner.name,
-  phoneNumber: partner.phoneNumber,
-  mobile: partner.phoneNumber,
-  phone: partner.phoneNumber,
-  email: partner.email,
-  companyName: partner.companyName,
-  partnerType: partner.partnerType,
-  city: partner.city,
-  state: partner.state,
-  country: partner.country,
-  pincode: partner.pincode,
-  zipCode: partner.pincode,
-  website: partner.website,
-  gstNumber: partner.gstNumber,
-  message: partner.message,
-  attachments: partner.attachments || [],
-  extraFields: partner.extraFields || {},
-  status: partner.status,
-  adminNotes: partner.adminNotes,
-  source: partner.source,
-  createdAt: partner.createdAt,
-  updatedAt: partner.updatedAt
-});
 
 const buildAdminPartnerQuery = (queryParams) => {
   const query = {};
@@ -120,27 +84,20 @@ const buildAdminPartnerQuery = (queryParams) => {
       const safeSearch = searchStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.$or = [
         { name: { $regex: safeSearch, $options: 'i' } },
-        { phoneNumber: { $regex: safeSearch, $options: 'i' } },
-        { email: { $regex: safeSearch, $options: 'i' } },
         { companyName: { $regex: safeSearch, $options: 'i' } },
         { city: { $regex: safeSearch, $options: 'i' } },
         { state: { $regex: safeSearch, $options: 'i' } },
         { country: { $regex: safeSearch, $options: 'i' } },
+        { zipCode: { $regex: safeSearch, $options: 'i' } },
         { pincode: { $regex: safeSearch, $options: 'i' } },
-        { partnerType: { $regex: safeSearch, $options: 'i' } }
+        { email: { $regex: safeSearch, $options: 'i' } },
+        { phoneNumber: { $regex: safeSearch, $options: 'i' } }
       ];
     }
   }
 
   if (queryParams.status && typeof queryParams.status === 'string') {
     query.status = queryParams.status.trim();
-  }
-
-  if (queryParams.partnerType && typeof queryParams.partnerType === 'string') {
-    const safeType = queryParams.partnerType.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (safeType) {
-      query.partnerType = { $regex: safeType, $options: 'i' };
-    }
   }
 
   if (queryParams.startDate || queryParams.endDate) {
@@ -159,40 +116,42 @@ export const createPartnerInquiry = async (req, res, next) => {
   try {
     const body = req.body || {};
 
-    let rawName = pickFirstValue(body, [
+    let name = pickFirstValue(body, [
       'name', 'fullName', 'full_name', 'contactName', 'contact_name', 'userName', 'username'
     ]);
-    if (!rawName) {
+    if (!name) {
       const firstName = pickFirstValue(body, ['firstName', 'first_name']);
       const lastName = pickFirstValue(body, ['lastName', 'last_name']);
-      rawName = [firstName, lastName].filter(Boolean).join(' ').trim();
+      name = [firstName, lastName].filter(Boolean).join(' ').trim();
     }
 
-    if (!rawName) {
-      return res.status(400).json({
-        success: false,
-        message: 'Name is required'
-      });
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'Name is required' });
     }
-
-    if (rawName.length < 2 || rawName.length > 100) {
+    if (name.length < 2 || name.length > 100) {
       return res.status(400).json({
         success: false,
         message: 'Name must be between 2 and 100 characters'
       });
     }
 
-    const rawPhone = pickFirstValue(body, [
-      'phoneNumber', 'phone_number', 'phone', 'mobile', 'mobileNumber', 'mobile_number',
-      'contact', 'contactNumber', 'contact_number', 'whatsapp', 'whatsappNumber'
+    const companyName = pickFirstValue(body, [
+      'companyName', 'company_name', 'company', 'businessName', 'business_name',
+      'organization', 'organizationName', 'organization_name', 'brandName', 'clinicName', 'firmName'
     ]);
-    const rawEmail = pickFirstValue(body, [
-      'email', 'emailAddress', 'email_address', 'workEmail', 'work_email', 'businessEmail', 'business_email'
-    ]).toLowerCase();
     const city = pickFirstValue(body, ['city', 'town']);
     const state = pickFirstValue(body, ['state', 'region', 'province']);
     const country = pickFirstValue(body, ['country', 'countryName', 'country_name']);
-    const pincode = pickFirstValue(body, ['zipCode', 'zip_code', 'pincode', 'pinCode', 'pin_code', 'zip', 'postalCode', 'postal_code']);
+    const zipCode = pickFirstValue(body, [
+      'zipCode', 'zip_code', 'pincode', 'pinCode', 'pin_code', 'zip', 'postalCode', 'postal_code'
+    ]);
+    const email = pickFirstValue(body, [
+      'email', 'emailAddress', 'email_address', 'workEmail', 'work_email', 'businessEmail', 'business_email'
+    ]).toLowerCase();
+    const rawPhone = pickFirstValue(body, [
+      'phone', 'phoneNumber', 'phone_number', 'mobile', 'mobileNumber', 'mobile_number',
+      'contact', 'contactNumber', 'contact_number', 'whatsapp', 'whatsappNumber'
+    ]);
 
     if (!city) {
       return res.status(400).json({ success: false, message: 'City is required' });
@@ -203,17 +162,14 @@ export const createPartnerInquiry = async (req, res, next) => {
     if (!country) {
       return res.status(400).json({ success: false, message: 'Country is required' });
     }
-    if (!pincode) {
+    if (!zipCode) {
       return res.status(400).json({ success: false, message: 'Zip Code is required' });
     }
-    if (!rawEmail) {
+    if (!email) {
       return res.status(400).json({ success: false, message: 'Email is required' });
     }
-    if (!isValidEmail(rawEmail)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please enter a valid email address'
-      });
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid email address' });
     }
     if (!rawPhone) {
       return res.status(400).json({ success: false, message: 'Phone number is required' });
@@ -221,24 +177,15 @@ export const createPartnerInquiry = async (req, res, next) => {
 
     const phoneCheck = normalizeAndValidatePhone(rawPhone, country);
     if (!phoneCheck.isValid) {
-      return res.status(400).json({
-        success: false,
-        message: phoneCheck.message
-      });
+      return res.status(400).json({ success: false, message: phoneCheck.message });
     }
-    const normalizedPhone = phoneCheck.phone;
+    const phoneNumber = phoneCheck.phone;
 
     // Duplicate check against active partner applications
-    const duplicateOr = [];
-    if (normalizedPhone) duplicateOr.push({ phoneNumber: normalizedPhone });
-    if (rawEmail) duplicateOr.push({ email: rawEmail });
-
-    const existingPartner = duplicateOr.length > 0
-      ? await Partner.findOne({
-          $or: duplicateOr,
-          status: { $in: ['Pending', 'Under Review', 'Contacted'] }
-        }).sort({ createdAt: -1 })
-      : null;
+    const existingPartner = await Partner.findOne({
+      $or: [{ phoneNumber }, { email }],
+      status: { $in: ['Pending', 'Under Review', 'Contacted'] }
+    }).sort({ createdAt: -1 });
 
     if (existingPartner) {
       return res.status(200).json({
@@ -249,52 +196,21 @@ export const createPartnerInquiry = async (req, res, next) => {
       });
     }
 
-    const companyName = pickFirstValue(body, [
-      'companyName', 'company_name', 'company', 'businessName', 'business_name',
-      'organization', 'organizationName', 'organization_name', 'brandName', 'brand_name',
-      'clinicName', 'clinic_name', 'firmName', 'firm_name'
-    ]);
-    const partnerType = pickFirstValue(body, [
-      'partnerType', 'partner_type', 'partnershipType', 'partnership_type',
-      'type', 'category', 'businessType', 'business_type', 'interest', 'inquiryType', 'inquiry_type', 'role'
-    ]) || 'General';
-    const website = pickFirstValue(body, ['website', 'websiteUrl', 'website_url', 'url']);
-    const gstNumber = pickFirstValue(body, ['gstNumber', 'gst_number', 'gst', 'gstin']).toUpperCase();
-    const message = pickFirstValue(body, [
-      'message', 'notes', 'description', 'query', 'comments', 'comment', 'requirements', 'remarks', 'about'
-    ]);
-    const source = pickFirstValue(body, ['source']) || 'website';
-
-    const uploadedFiles = req.files && req.files.length > 0
-      ? req.files
-      : (req.file ? [req.file] : []);
-    const baseUrl = `${req.protocol}://${req.get('host')}`;
-    const attachments = uploadedFiles.map((file) => `${baseUrl}/uploads/${file.filename}`);
-
     const clientIp =
       req.headers['x-forwarded-for']?.split(',')[0]?.trim() ||
       req.ip ||
       req.socket?.remoteAddress ||
       '';
 
-    const extraFields = extractExtraFields(body);
-
     const newPartner = await Partner.create({
-      name: rawName,
-      phoneNumber: normalizedPhone,
-      email: rawEmail,
+      name,
       companyName,
-      partnerType,
       city,
       state,
       country,
-      pincode,
-      website,
-      gstNumber,
-      message,
-      attachments,
-      extraFields,
-      source,
+      zipCode,
+      email,
+      phoneNumber,
       ipAddress: clientIp
     });
 
@@ -403,25 +319,20 @@ export const exportAdminPartners = async (req, res, next) => {
     };
 
     const headers = [
-      'ID', 'Name', 'Phone Number', 'Email', 'Company Name',
-      'Partner Type', 'City', 'State', 'Country', 'Zip Code', 'Website',
-      'GST Number', 'Message', 'Status', 'Admin Notes', 'Created At'
+      'ID', 'Name', 'Company Name', 'City', 'State', 'Country',
+      'Zip Code', 'Email', 'Phone', 'Status', 'Admin Notes', 'Created At'
     ];
 
     const rows = partners.map((p) => [
       escapeCsv(p._id),
       escapeCsv(p.name),
-      escapeCsv(p.phoneNumber || ''),
-      escapeCsv(p.email || ''),
       escapeCsv(p.companyName || ''),
-      escapeCsv(p.partnerType || 'General'),
       escapeCsv(p.city || ''),
       escapeCsv(p.state || ''),
       escapeCsv(p.country || ''),
-      escapeCsv(p.pincode || ''),
-      escapeCsv(p.website || ''),
-      escapeCsv(p.gstNumber || ''),
-      escapeCsv(p.message || ''),
+      escapeCsv(p.zipCode || p.pincode || ''),
+      escapeCsv(p.email || ''),
+      escapeCsv(p.phoneNumber || ''),
       escapeCsv(p.status || 'Pending'),
       escapeCsv(p.adminNotes || ''),
       escapeCsv(p.createdAt ? new Date(p.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '')
@@ -465,7 +376,7 @@ export const updateAdminPartner = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Partner inquiry not found' });
     }
 
-    const { status, adminNotes, notes, name, email, companyName, partnerType, city, state, country, pincode, zipCode, website, gstNumber, message } = req.body;
+    const { status, adminNotes, notes, name, companyName, city, state, country, zipCode, pincode, email } = req.body;
 
     if (status) {
       if (!PARTNER_STATUSES.includes(status)) {
@@ -484,15 +395,22 @@ export const updateAdminPartner = async (req, res, next) => {
     }
 
     if (name) partner.name = String(name).trim();
+    if (companyName !== undefined) partner.companyName = String(companyName).trim();
+    if (city !== undefined) partner.city = String(city).trim();
+    if (state !== undefined) partner.state = String(state).trim();
+    if (country !== undefined) partner.country = String(country).trim();
+    if (zipCode !== undefined) partner.zipCode = String(zipCode).trim();
+    else if (pincode !== undefined) partner.zipCode = String(pincode).trim();
+
     if (email !== undefined) {
       const cleanedEmail = String(email).trim().toLowerCase();
-      if (cleanedEmail && !isValidEmail(cleanedEmail)) {
+      if (!cleanedEmail || !isValidEmail(cleanedEmail)) {
         return res.status(400).json({ success: false, message: 'Invalid email address' });
       }
       partner.email = cleanedEmail;
     }
 
-    const newPhone = req.body.phoneNumber || req.body.mobile || req.body.phone;
+    const newPhone = req.body.phone || req.body.phoneNumber || req.body.mobile;
     if (newPhone) {
       const phoneCheck = normalizeAndValidatePhone(newPhone, country !== undefined ? country : partner.country);
       if (!phoneCheck.isValid) {
@@ -500,17 +418,6 @@ export const updateAdminPartner = async (req, res, next) => {
       }
       partner.phoneNumber = phoneCheck.phone;
     }
-
-    if (companyName !== undefined) partner.companyName = String(companyName).trim();
-    if (partnerType !== undefined) partner.partnerType = String(partnerType).trim();
-    if (city !== undefined) partner.city = String(city).trim();
-    if (state !== undefined) partner.state = String(state).trim();
-    if (country !== undefined) partner.country = String(country).trim();
-    if (zipCode !== undefined) partner.pincode = String(zipCode).trim();
-    else if (pincode !== undefined) partner.pincode = String(pincode).trim();
-    if (website !== undefined) partner.website = String(website).trim();
-    if (gstNumber !== undefined) partner.gstNumber = String(gstNumber).trim().toUpperCase();
-    if (message !== undefined) partner.message = String(message).trim();
 
     const updated = await partner.save();
 

@@ -173,24 +173,14 @@ const sendPartnerInquiryAlertEmail = async (partner) => {
       return;
     }
 
-    const extraEntries = partner.extraFields && typeof partner.extraFields === 'object'
-      ? Object.entries(partner.extraFields)
-      : [];
-
-    const textExtra = extraEntries.length > 0
-      ? `\nAdditional Fields:\n${extraEntries.map(([k, v]) => `- ${k}: ${v}`).join('\n')}`
-      : '';
-
-    const htmlExtraRows = extraEntries
-      .map(([k, v]) => `<tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">${escapeHtml(k)}</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(v)}</td></tr>`)
-      .join('');
+    const zip = partner.zipCode || partner.pincode || 'N/A';
 
     const mailOptions = {
       from: `"Kosmico Partner Desk" <${process.env.EMAIL_USER}>`,
       to: adminEmail,
       replyTo: partner.email || undefined,
       subject: `New Partner Application: ${partner.name}${partner.companyName ? ` (${partner.companyName})` : ''}`,
-      text: `A new partner form submission has been received.\n\nApplication ID: ${partner._id}\nName: ${partner.name}\nCompany Name: ${partner.companyName || 'N/A'}\nCity: ${partner.city || 'N/A'}\nState: ${partner.state || 'N/A'}\nCountry: ${partner.country || 'N/A'}\nZip Code: ${partner.pincode || 'N/A'}\nEmail: ${partner.email || 'N/A'}\nPhone: ${partner.phoneNumber || 'N/A'}\nPartner Type: ${partner.partnerType || 'General'}\nWebsite: ${partner.website || 'N/A'}\nGST Number: ${partner.gstNumber || 'N/A'}\nMessage: ${partner.message || 'N/A'}${textExtra}\nSubmitted At: ${partner.createdAt || new Date().toISOString()}`,
+      text: `A new partner form submission has been received.\n\nApplication ID: ${partner._id}\nName: ${partner.name}\nCompany Name: ${partner.companyName || 'N/A'}\nCity: ${partner.city || 'N/A'}\nState: ${partner.state || 'N/A'}\nCountry: ${partner.country || 'N/A'}\nZip Code: ${zip}\nEmail: ${partner.email || 'N/A'}\nPhone: ${partner.phoneNumber || 'N/A'}\nSubmitted At: ${partner.createdAt || new Date().toISOString()}`,
       html: `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
@@ -203,14 +193,9 @@ const sendPartnerInquiryAlertEmail = async (partner) => {
       <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">City</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.city || 'N/A')}</td></tr>
       <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">State</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.state || 'N/A')}</td></tr>
       <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Country</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.country || 'N/A')}</td></tr>
-      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Zip Code</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.pincode || 'N/A')}</td></tr>
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Zip Code</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(zip)}</td></tr>
       <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Email</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.email || 'N/A')}</td></tr>
       <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Phone</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.phoneNumber || 'N/A')}</td></tr>
-      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Partner Type</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.partnerType || 'General')}</td></tr>
-      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Website</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.website || 'N/A')}</td></tr>
-      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">GST Number</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.gstNumber || 'N/A')}</td></tr>
-      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Message</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.message || 'N/A')}</td></tr>
-      ${htmlExtraRows}
     </table>
     <p style="color:#718096;font-size:12px;margin-top:16px;">Application ID: ${escapeHtml(partner._id)}</p>
   </div>

@@ -258,9 +258,8 @@ This document outlines all the REST APIs setup in the Kosmico Backend project.
 ## 24. Partner Form & Admin Partner Management APIs (`/api/partners` & `/api/admin/partners`)
 ### Visitor / Website Endpoints (Public + Rate-Limited)
 - `POST /api/partners` (aliases: `/api/partner`, `/api/partners/submit`, `/api/partners/apply`): Submit a partner inquiry / application from the website.
-  - **Content-Type:** Supports `application/json`, `application/x-www-form-urlencoded`, and `multipart/form-data` (optional file attachments).
-  - **Required fields:** `name`, `city`, `state`, `country`, `zipCode` (or `pincode`), `email`, `phone` (or `phoneNumber` / `mobile`).
-  - **Optional fields:** `companyName` (`company` / `businessName` / `organization`), `partnerType` (`partnershipType` / `category`), `website`, `gstNumber`, `message`. Any additional custom form fields are automatically preserved in `extraFields`.
+  - **Content-Type:** Supports `application/json`, `application/x-www-form-urlencoded`, and `multipart/form-data`.
+  - **Saved Form Fields:** `name` (required), `companyName` (optional), `city` (required), `state` (required), `country` (required), `zipCode` (required; alias `pincode`), `email` (required), `phone` (required; aliases `phoneNumber` / `mobile`).
   - **Example JSON Body:**
     ```json
     {
@@ -280,7 +279,7 @@ This document outlines all the REST APIs setup in the Kosmico Backend project.
 
 ### Admin Endpoints (Protected with Admin Auth)
 - `GET /api/admin/partners/stats` : Get total, today's count, pending count, and status-wise breakdown (`byStatus`).
-- `GET /api/admin/partners` (or `/api/partners`): List partner applications with search & pagination (`page`, `limit`, `search`, `status`, `partnerType`, `startDate`, `endDate`).
+- `GET /api/admin/partners` (or `/api/partners`): List partner applications with search & pagination (`page`, `limit`, `search`, `status`, `startDate`, `endDate`).
   - **Allowed statuses:** `Pending`, `Under Review`, `Contacted`, `Approved`, `Rejected`, `Closed`
 - `GET /api/admin/partners/export`: Download filtered partner applications as CSV.
 - `GET /api/admin/partners/:id` : Get single partner application by ID.
