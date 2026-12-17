@@ -48,6 +48,14 @@ import {
   updateAdminLead,
   deleteAdminLead
 } from '../controllers/leadController.js';
+import {
+  getAdminPartners,
+  getAdminPartnerStats,
+  exportAdminPartners,
+  getPartnerById,
+  updateAdminPartner,
+  deleteAdminPartner
+} from '../controllers/partnerController.js';
 import { protectAdmin } from '../middleware/adminMiddleware.js';
 import { upload } from '../middleware/uploadMiddleware.js';
 import { sendWhatsAppTemplateToUser, getWhatsAppTemplates } from '../controllers/whatsappController.js';
@@ -147,6 +155,15 @@ router.get('/leads/:id', protectAdmin, getLeadById);
 router.put('/leads/:id', protectAdmin, updateAdminLead);
 router.patch('/leads/:id', protectAdmin, updateAdminLead);
 router.delete('/leads/:id', protectAdmin, deleteAdminLead);
+
+// Partner Applications Management (Admin)
+router.get('/partners/stats', protectAdmin, getAdminPartnerStats);
+router.get('/partners/export', protectAdmin, exportAdminPartners);
+router.get(['/partners', '/partners/list', '/partners/all', '/partner', '/partner-submissions'], protectAdmin, getAdminPartners);
+router.get('/partners/:id', protectAdmin, getPartnerById);
+router.put('/partners/:id', protectAdmin, updateAdminPartner);
+router.patch('/partners/:id', protectAdmin, updateAdminPartner);
+router.delete('/partners/:id', protectAdmin, deleteAdminPartner);
 
 // Content Moderation Reports (Guideline 1.2)
 router.get('/content-reports', protectAdmin, getContentReports);

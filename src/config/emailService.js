@@ -157,4 +157,72 @@ const sendContentReportAlertEmail = async ({ report, reporter, reportedUser }) =
   }
 };
 
-export { sendOTPEmail, sendLoginOTP, sendAdminForgotPasswordOTP, sendContentReportAlertEmail };
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const sendPartnerInquiryAlertEmail = async (partner) => {
+  try {
+    const adminEmail = process.env.PARTNER_ALERT_EMAIL || process.env.ADMIN_ALERT_EMAIL || process.env.EMAIL_USER;
+    if (!adminEmail || !process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+      console.warn('⚠️ [PartnerInquiry] Admin email alert skipped: SMTP credentials or admin email not configured.');
+      return;
+    }
+
+    const extraEntries = partner.extraFields && typeof partner.extraFields === 'object'
+      ? Object.entries(partner.extraFields)
+      : [];
+
+    const textExtra = extraEntries.length > 0
+      ? `\nAdditional Fields:\n${extraEntries.map(([k, v]) => `- ${k}: ${v}`).join('\n')}`
+      : '';
+
+    const htmlExtraRows = extraEntries
+      .map(([k, v]) => `<tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">${escapeHtml(k)}</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(v)}</td></tr>`)
+      .join('');
+
+    const mailOptions = {
+      from: `"Kosmico Partner Desk" <${process.env.EMAIL_USER}>`,
+      to: adminEmail,
+      replyTo: partner.email || undefined,
+      subject: `New Partner Application: ${partner.name}${partner.companyName ? ` (${partner.companyName})` : ''}`,
+      text: `A new partner form submission has been received.\n\nApplication ID: ${partner._id}\nName: ${partner.name}\nCompany Name: ${partner.companyName || 'N/A'}\nCity: ${partner.city || 'N/A'}\nState: ${partner.state || 'N/A'}\nCountry: ${partner.country || 'N/A'}\nZip Code: ${partner.pincode || 'N/A'}\nEmail: ${partner.email || 'N/A'}\nPhone: ${partner.phoneNumber || 'N/A'}\nPartner Type: ${partner.partnerType || 'General'}\nWebsite: ${partner.website || 'N/A'}\nGST Number: ${partner.gstNumber || 'N/A'}\nMessage: ${partner.message || 'N/A'}${textExtra}\nSubmitted At: ${partner.createdAt || new Date().toISOString()}`,
+      html: `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="font-family: Arial, sans-serif; background-color: #f9f9f9; padding: 20px;">
+  <div style="background-color: #ffffff; padding: 20px; color: #333; max-width: 640px; margin: 0 auto; border: 1px solid #ddd; border-radius: 8px;">
+    <h2 style="color: #2B6CB0; margin-top: 0;">New Website Partner Application</h2>
+    <table style="width:100%; border-collapse: collapse; margin-top: 12px;">
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Name</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.name)}</td></tr>
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Company Name</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.companyName || 'N/A')}</td></tr>
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">City</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.city || 'N/A')}</td></tr>
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">State</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.state || 'N/A')}</td></tr>
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Country</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.country || 'N/A')}</td></tr>
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Zip Code</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.pincode || 'N/A')}</td></tr>
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Email</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.email || 'N/A')}</td></tr>
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Phone</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.phoneNumber || 'N/A')}</td></tr>
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Partner Type</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.partnerType || 'General')}</td></tr>
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Website</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.website || 'N/A')}</td></tr>
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">GST Number</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.gstNumber || 'N/A')}</td></tr>
+      <tr><td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">Message</td><td style="padding:8px;border:1px solid #e2e8f0;">${escapeHtml(partner.message || 'N/A')}</td></tr>
+      ${htmlExtraRows}
+    </table>
+    <p style="color:#718096;font-size:12px;margin-top:16px;">Application ID: ${escapeHtml(partner._id)}</p>
+  </div>
+</body>
+</html>`
+    };
+
+    const info = await getTransporter().sendMail(mailOptions);
+    console.log(`✅ [PartnerInquiry] Admin alert email sent (${info.messageId})`);
+  } catch (error) {
+    console.error('❌ [PartnerInquiry] Failed to send admin alert email:', error.message);
+  }
+};
+
+export { sendOTPEmail, sendLoginOTP, sendAdminForgotPasswordOTP, sendContentReportAlertEmail, sendPartnerInquiryAlertEmail };

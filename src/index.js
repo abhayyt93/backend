@@ -32,6 +32,7 @@ import stepRoutes from './routes/stepRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import blogRoutes from './routes/blogRoutes.js';
 import leadRoutes from './routes/leadRoutes.js';
+import partnerRoutes from './routes/partnerRoutes.js';
 import notificationPreferencesRoutes from './routes/notificationPreferences.js';
 import notificationAnalysisRoutes from './routes/notificationAnalysis.js';
 import notificationHistoryRoutes from './routes/notificationHistory.js';
@@ -191,6 +192,22 @@ app.use('/api/admin/leads', leadRoutes);
 app.use('/admin/leads', leadRoutes);
 app.use('/api/api/admin/leads', leadRoutes);
 
+// Partner Form / Inquiries Management (Public Submit & Admin Endpoints)
+app.use('/api/partners', partnerRoutes);
+app.use('/api/partner', partnerRoutes);
+app.use('/partners', partnerRoutes);
+app.use('/partner', partnerRoutes);
+app.use('/api/partner-submissions', partnerRoutes);
+app.use('/partner-submissions', partnerRoutes);
+app.use('/api/admin/partners', partnerRoutes);
+app.use('/api/admin/partner', partnerRoutes);
+app.use('/api/admin/partner-submissions', partnerRoutes);
+app.use('/admin/partners', partnerRoutes);
+app.use('/admin/partner', partnerRoutes);
+app.use('/admin/partner-submissions', partnerRoutes);
+app.use('/api/api/partners', partnerRoutes);
+app.use('/api/api/admin/partners', partnerRoutes);
+
 // Generic upload endpoint in case frontend hits /api/upload directly (supports single and multiple images)
 app.post('/api/upload', uploadAny, (req, res) => {
   const files = req.files && req.files.length > 0 ? req.files : (req.file ? [req.file] : []);
@@ -233,6 +250,7 @@ app.get('/health', (req, res) => {
 
 // 404 JSON fallback middleware for undefined routes (prevents Flutter HTML FormatException)
 app.use((req, res, next) => {
+  console.warn(`⚠️ [404] ${req.method} ${req.originalUrl}`);
   res.status(404).json({
     success: false,
     message: `Cannot ${req.method} ${req.originalUrl} - Endpoint not found`,

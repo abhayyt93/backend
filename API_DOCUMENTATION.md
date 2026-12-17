@@ -253,3 +253,37 @@ This document outlines all the REST APIs setup in the Kosmico Backend project.
 - `PUT /api/admin/leads/:id` or `PATCH /api/admin/leads/:id` : Update lead status (`status`) or admin notes (`notes`).
 - `DELETE /api/admin/leads/:id` : Delete a lead.
 
+---
+
+## 24. Partner Form & Admin Partner Management APIs (`/api/partners` & `/api/admin/partners`)
+### Visitor / Website Endpoints (Public + Rate-Limited)
+- `POST /api/partners` (aliases: `/api/partner`, `/api/partners/submit`, `/api/partners/apply`): Submit a partner inquiry / application from the website.
+  - **Content-Type:** Supports `application/json`, `application/x-www-form-urlencoded`, and `multipart/form-data` (optional file attachments).
+  - **Required fields:** `name`, `city`, `state`, `country`, `zipCode` (or `pincode`), `email`, `phone` (or `phoneNumber` / `mobile`).
+  - **Optional fields:** `companyName` (`company` / `businessName` / `organization`), `partnerType` (`partnershipType` / `category`), `website`, `gstNumber`, `message`. Any additional custom form fields are automatically preserved in `extraFields`.
+  - **Example JSON Body:**
+    ```json
+    {
+      "name": "Rahul Sharma",
+      "companyName": "Wellness Mart",
+      "city": "Noida",
+      "state": "Uttar Pradesh",
+      "country": "India",
+      "zipCode": "201301",
+      "email": "rahul@example.com",
+      "phone": "9876543210"
+    }
+    ```
+  - **Rate Limit:** Max 5 submissions per 10 minutes per IP (returns HTTP 429 if exceeded).
+  - **Email Alert:** Sends an automatic email alert to `PARTNER_ALERT_EMAIL` / `ADMIN_ALERT_EMAIL` / `EMAIL_USER`.
+  - **Duplicate Handling:** If an active (`Pending`, `Under Review`, `Contacted`) application with the same phone or email already exists, returns HTTP 200 with `{ "success": true, "isDuplicate": true }`.
+
+### Admin Endpoints (Protected with Admin Auth)
+- `GET /api/admin/partners/stats` : Get total, today's count, pending count, and status-wise breakdown (`byStatus`).
+- `GET /api/admin/partners` (or `/api/partners`): List partner applications with search & pagination (`page`, `limit`, `search`, `status`, `partnerType`, `startDate`, `endDate`).
+  - **Allowed statuses:** `Pending`, `Under Review`, `Contacted`, `Approved`, `Rejected`, `Closed`
+- `GET /api/admin/partners/export`: Download filtered partner applications as CSV.
+- `GET /api/admin/partners/:id` : Get single partner application by ID.
+- `PUT /api/admin/partners/:id` or `PATCH /api/admin/partners/:id` : Update `status`, `adminNotes`, or partner details.
+- `DELETE /api/admin/partners/:id` : Delete a partner application.
+
