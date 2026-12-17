@@ -83,7 +83,7 @@ partnerSchema.virtual('mobile').get(function () {
 });
 
 partnerSchema.virtual('pincode').get(function () {
-  return this.zipCode;
+  return this.zipCode || this._doc?.pincode || '';
 });
 
 partnerSchema.set('toJSON', { virtuals: true });

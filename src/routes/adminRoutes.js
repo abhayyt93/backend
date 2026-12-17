@@ -161,8 +161,9 @@ router.get('/partners/stats', protectAdmin, getAdminPartnerStats);
 router.get('/partners/export', protectAdmin, exportAdminPartners);
 router.get(['/partners', '/partners/list', '/partners/all', '/partner', '/partner-submissions'], protectAdmin, getAdminPartners);
 router.get('/partners/:id', protectAdmin, getPartnerById);
-router.put('/partners/:id', protectAdmin, updateAdminPartner);
-router.patch('/partners/:id', protectAdmin, updateAdminPartner);
+router.put(['/partners/:id', '/partners/:id/status', '/partners/status/:id', '/partners/update/:id'], protectAdmin, updateAdminPartner);
+router.patch(['/partners/:id', '/partners/:id/status', '/partners/status/:id', '/partners/update/:id'], protectAdmin, updateAdminPartner);
+router.post(['/partners/:id', '/partners/:id/status', '/partners/status/:id', '/partners/update/:id'], protectAdmin, updateAdminPartner);
 router.delete('/partners/:id', protectAdmin, deleteAdminPartner);
 
 // Content Moderation Reports (Guideline 1.2)

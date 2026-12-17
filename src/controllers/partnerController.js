@@ -53,7 +53,7 @@ const normalizeAndValidatePhone = (rawPhone, country = '') => {
 const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 const formatPartnerResponse = (partner) => {
-  const zip = partner.zipCode || partner.pincode || '';
+  const zip = partner.zipCode || partner._doc?.pincode || '';
   return {
     id: partner._id,
     _id: partner._id,
@@ -330,7 +330,7 @@ export const exportAdminPartners = async (req, res, next) => {
       escapeCsv(p.city || ''),
       escapeCsv(p.state || ''),
       escapeCsv(p.country || ''),
-      escapeCsv(p.zipCode || p.pincode || ''),
+      escapeCsv(p.zipCode || p._doc?.pincode || ''),
       escapeCsv(p.email || ''),
       escapeCsv(p.phoneNumber || ''),
       escapeCsv(p.status || 'Pending'),
@@ -367,64 +367,91 @@ export const getPartnerById = async (req, res, next) => {
 };
 
 // @desc    Update Partner Inquiry (Status, Admin Notes, or Details)
-// @route   PUT /api/admin/partners/:id or PATCH /api/admin/partners/:id
+// @route   PUT /api/admin/partners/:id, PATCH /api/admin/partners/:id, PUT/PATCH /api/admin/partners/:id/status
 // @access  Private/Admin
 export const updateAdminPartner = async (req, res, next) => {
   try {
-    const partner = await Partner.findById(req.params.id);
-    if (!partner) {
+    const existing = await Partner.findById(req.params.id);
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Partner inquiry not found' });
     }
 
-    const { status, adminNotes, notes, name, companyName, city, state, country, zipCode, pincode, email } = req.body;
+    const body = req.body || {};
+    const status = body.status || body.partnerStatus;
+    const adminNotes = body.adminNotes !== undefined
+      ? body.adminNotes
+      : (body.admin_notes !== undefined ? body.admin_notes : body.notes);
 
-    if (status) {
-      if (!PARTNER_STATUSES.includes(status)) {
+    const updates = {};
+
+    // Backfill legacy documents that stored `pincode` before rename to `zipCode`
+    if (!existing.zipCode && existing._doc?.pincode) {
+      updates.zipCode = String(existing._doc.pincode).trim();
+    }
+
+    if (status !== undefined && String(status).trim() !== '') {
+      const normalizedStatus = String(status).trim();
+      if (!PARTNER_STATUSES.includes(normalizedStatus)) {
         return res.status(400).json({
           success: false,
           message: `Invalid status. Allowed values: ${PARTNER_STATUSES.join(', ')}`
         });
       }
-      partner.status = status;
+      updates.status = normalizedStatus;
     }
 
     if (adminNotes !== undefined) {
-      partner.adminNotes = String(adminNotes).trim();
-    } else if (notes !== undefined) {
-      partner.adminNotes = String(notes).trim();
+      updates.adminNotes = String(adminNotes).trim();
     }
 
-    if (name) partner.name = String(name).trim();
-    if (companyName !== undefined) partner.companyName = String(companyName).trim();
-    if (city !== undefined) partner.city = String(city).trim();
-    if (state !== undefined) partner.state = String(state).trim();
-    if (country !== undefined) partner.country = String(country).trim();
-    if (zipCode !== undefined) partner.zipCode = String(zipCode).trim();
-    else if (pincode !== undefined) partner.zipCode = String(pincode).trim();
+    if (body.name !== undefined && String(body.name).trim() !== '') {
+      const trimmedName = String(body.name).trim();
+      if (trimmedName.length < 2 || trimmedName.length > 100) {
+        return res.status(400).json({ success: false, message: 'Name must be between 2 and 100 characters' });
+      }
+      updates.name = trimmedName;
+    }
+    if (body.companyName !== undefined) updates.companyName = String(body.companyName).trim();
+    if (body.city !== undefined) updates.city = String(body.city).trim();
+    if (body.state !== undefined) updates.state = String(body.state).trim();
+    if (body.country !== undefined) updates.country = String(body.country).trim();
 
-    if (email !== undefined) {
-      const cleanedEmail = String(email).trim().toLowerCase();
+    if (body.zipCode !== undefined) {
+      updates.zipCode = String(body.zipCode).trim();
+    } else if (body.pincode !== undefined) {
+      updates.zipCode = String(body.pincode).trim();
+    }
+
+    if (body.email !== undefined) {
+      const cleanedEmail = String(body.email).trim().toLowerCase();
       if (!cleanedEmail || !isValidEmail(cleanedEmail)) {
         return res.status(400).json({ success: false, message: 'Invalid email address' });
       }
-      partner.email = cleanedEmail;
+      updates.email = cleanedEmail;
     }
 
-    const newPhone = req.body.phone || req.body.phoneNumber || req.body.mobile;
+    const newPhone = body.phone || body.phoneNumber || body.mobile;
     if (newPhone) {
-      const phoneCheck = normalizeAndValidatePhone(newPhone, country !== undefined ? country : partner.country);
+      const targetCountry = updates.country !== undefined ? updates.country : existing.country;
+      const phoneCheck = normalizeAndValidatePhone(newPhone, targetCountry);
       if (!phoneCheck.isValid) {
         return res.status(400).json({ success: false, message: phoneCheck.message });
       }
-      partner.phoneNumber = phoneCheck.phone;
+      updates.phoneNumber = phoneCheck.phone;
     }
 
-    const updated = await partner.save();
+    const updated = await Partner.findByIdAndUpdate(
+      req.params.id,
+      { $set: updates },
+      { new: true }
+    );
 
+    const formatted = formatPartnerResponse(updated);
     return res.status(200).json({
       success: true,
-      message: 'Partner inquiry updated successfully',
-      partner: formatPartnerResponse(updated)
+      message: 'Partner status updated successfully',
+      partner: formatted,
+      data: formatted
     });
   } catch (error) {
     next(error);

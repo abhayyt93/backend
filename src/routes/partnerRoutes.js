@@ -48,8 +48,9 @@ router.get('/stats', protectAdmin, getAdminPartnerStats);
 router.get('/export', protectAdmin, exportAdminPartners);
 router.get(['/', '/list', '/all'], protectAdmin, getAdminPartners);
 router.get('/:id', protectAdmin, getPartnerById);
-router.put('/:id', protectAdmin, updateAdminPartner);
-router.patch('/:id', protectAdmin, updateAdminPartner);
+router.put(['/:id', '/:id/status', '/status/:id', '/update/:id'], protectAdmin, updateAdminPartner);
+router.patch(['/:id', '/:id/status', '/status/:id', '/update/:id'], protectAdmin, updateAdminPartner);
+router.post(['/:id', '/:id/status', '/status/:id', '/update/:id'], protectAdmin, updateAdminPartner);
 router.delete('/:id', protectAdmin, deleteAdminPartner);
 
 export default router;
