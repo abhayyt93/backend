@@ -4,6 +4,12 @@ import Order from '../models/Order.js';
 import User from '../models/User.js';
 import Saveaddress from '../models/Saveaddress.js';
 import Product from '../models/Product.js';
+import Cart from '../models/Cart.js';
+import {
+  isGlobalBogoEnabled,
+  isProductBogoEligible,
+  calculateBogoFreeQty,
+} from '../utils/bogoHelper.js';
 import { createShiprocketOrder, trackShiprocketOrder, cancelShiprocketOrder } from '../services/shiprocketService.js';
 import { 
   sendOrderConfirmationSMS, 
@@ -15,6 +21,72 @@ import {
 import { isKreatoHubEntity, isKreatoHubWebhookPayload, isKreatoHubOrderById } from '../utils/razorpayAppFilter.js';
 
 // ---- RAZORPAY & COD LOGIC ----
+
+/**
+ * Validate stock, notify status, and apply Buy 2 Get 1 Free free-item counts
+ * for order items across Razorpay, PART_COD, and COD orders.
+ */
+const validateAndEnrichOrderItems = async (items, userId) => {
+  const globalBogo = await isGlobalBogoEnabled();
+  const userCart = userId ? await Cart.findOne({ user: userId }).lean() : null;
+  const cartBogoMap = new Map();
+  if (userCart?.items) {
+    for (const ci of userCart.items) {
+      if (ci.buy2Get1FreeSelected) {
+        cartBogoMap.set(ci.product.toString(), true);
+      }
+    }
+  }
+
+  let totalFreeItems = 0;
+  let bogoDiscountAmount = 0;
+  const enrichedItems = [];
+
+  for (const item of items) {
+    const product = await Product.findById(item.product);
+    if (!product) {
+      const err = new Error('Product not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (product.notify) {
+      const err = new Error(`"${product.name}" is currently in Notify mode and cannot be purchased.`);
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const paidQty = Number(item.qty) || 0;
+    const eligible = isProductBogoEligible(product, globalBogo);
+    const requestedBogo = Boolean(
+      item.buy2Get1FreeApplied ||
+      item.selectBuy2Get1Free ||
+      cartBogoMap.get(product._id.toString())
+    );
+    const bogoApplied = eligible && requestedBogo && paidQty >= 2;
+    const freeQty = bogoApplied ? calculateBogoFreeQty(paidQty, eligible) : 0;
+    const totalRequiredStock = paidQty + freeQty;
+
+    if (totalRequiredStock > product.countInStock) {
+      const err = new Error(
+        `Insufficient stock for ${product.name}. Required: ${totalRequiredStock}${freeQty > 0 ? ` (${paidQty} + ${freeQty} free)` : ''}, Available: ${product.countInStock}`
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+
+    totalFreeItems += freeQty;
+    bogoDiscountAmount += freeQty * (Number(product.price) || 0);
+
+    enrichedItems.push({
+      ...item,
+      qty: paidQty,
+      freeQty,
+      buy2Get1FreeApplied: bogoApplied,
+    });
+  }
+
+  return { enrichedItems, totalFreeItems, bogoDiscountAmount };
+};
 
 // @desc    Create a new order (Razorpay)
 // @route   POST /api/payment/razorpay/create
@@ -29,21 +101,13 @@ export const createRazorpayOrder = async (req, res, next) => {
       throw new Error('Amount, delivery address, and items are required');
     }
 
-    // Validate stock and notify status for all items
-    for (const item of items) {
-      const product = await Product.findById(item.product);
-      if (!product) {
-        res.status(404);
-        throw new Error(`Product not found`);
-      }
-      if (product.notify) {
-        res.status(400);
-        throw new Error(`"${product.name}" is currently in Notify mode and cannot be purchased.`);
-      }
-      if (item.qty > product.countInStock) {
-        res.status(400);
-        throw new Error(`Insufficient stock for ${product.name}. Available: ${product.countInStock}`);
-      }
+    // Validate stock, notify status, and Buy 2 Get 1 Free items
+    let enriched;
+    try {
+      enriched = await validateAndEnrichOrderItems(items, req.user.id);
+    } catch (validationErr) {
+      res.status(validationErr.statusCode || 400);
+      throw validationErr;
     }
 
     const instance = new Razorpay({
@@ -66,9 +130,11 @@ export const createRazorpayOrder = async (req, res, next) => {
       userEmail: req.user.email,
       deliveryAddress: deliveryAddressId,
       amount,
-      items,
+      items: enriched.enrichedItems,
       couponCode: couponCode || null,
       discountAmount: discountAmount || 0,
+      totalFreeItems: enriched.totalFreeItems,
+      bogoDiscountAmount: enriched.bogoDiscountAmount,
       paymentMethod: 'RAZORPAY',
       paymentStatus: 'Pending',
       razorpayOrderId: razorpayOrder.id,
@@ -282,21 +348,13 @@ export const createCODUpfrontOrder = async (req, res, next) => {
       throw new Error('Amount, upfrontAmount, delivery address, and items are required');
     }
 
-    // Validate stock and notify status
-    for (const item of items) {
-      const product = await Product.findById(item.product);
-      if (!product) {
-        res.status(404);
-        throw new Error(`Product not found`);
-      }
-      if (product.notify) {
-        res.status(400);
-        throw new Error(`"${product.name}" is currently in Notify mode and cannot be purchased.`);
-      }
-      if (item.qty > product.countInStock) {
-        res.status(400);
-        throw new Error(`Insufficient stock for ${product.name}. Available: ${product.countInStock}`);
-      }
+    // Validate stock, notify status, and Buy 2 Get 1 Free items
+    let enriched;
+    try {
+      enriched = await validateAndEnrichOrderItems(items, req.user.id);
+    } catch (validationErr) {
+      res.status(validationErr.statusCode || 400);
+      throw validationErr;
     }
 
     const instance = new Razorpay({
@@ -318,9 +376,11 @@ export const createCODUpfrontOrder = async (req, res, next) => {
       userEmail: req.user.email,
       deliveryAddress: deliveryAddressId,
       amount,
-      items,
+      items: enriched.enrichedItems,
       couponCode: couponCode || null,
       discountAmount: discountAmount || 0,
+      totalFreeItems: enriched.totalFreeItems,
+      bogoDiscountAmount: enriched.bogoDiscountAmount,
       deliveryFee: deliveryFee || 0,
       paymentMethod: 'PART_COD',
       paymentStatus: 'Pending',
@@ -436,21 +496,13 @@ export const createCODOrder = async (req, res, next) => {
       throw new Error('Amount, delivery address, and items are required');
     }
 
-    // Validate stock and notify status for all items
-    for (const item of items) {
-      const product = await Product.findById(item.product);
-      if (!product) {
-        res.status(404);
-        throw new Error(`Product not found`);
-      }
-      if (product.notify) {
-        res.status(400);
-        throw new Error(`"${product.name}" is currently in Notify mode and cannot be purchased.`);
-      }
-      if (item.qty > product.countInStock) {
-        res.status(400);
-        throw new Error(`Insufficient stock for ${product.name}. Available: ${product.countInStock}`);
-      }
+    // Validate stock, notify status, and Buy 2 Get 1 Free items
+    let enriched;
+    try {
+      enriched = await validateAndEnrichOrderItems(items, req.user.id);
+    } catch (validationErr) {
+      res.status(validationErr.statusCode || 400);
+      throw validationErr;
     }
 
     const order = new Order({
@@ -459,9 +511,11 @@ export const createCODOrder = async (req, res, next) => {
       userEmail: req.user.email,
       deliveryAddress: deliveryAddressId,
       amount,
-      items,
+      items: enriched.enrichedItems,
       couponCode: couponCode || null,
       discountAmount: discountAmount || 0,
+      totalFreeItems: enriched.totalFreeItems,
+      bogoDiscountAmount: enriched.bogoDiscountAmount,
       deliveryFee: deliveryFee || 0,
       isDeliveryFeeRefundable: false, // Non-refundable for COD
       paymentMethod: 'COD',

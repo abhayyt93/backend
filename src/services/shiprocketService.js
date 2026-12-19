@@ -55,12 +55,28 @@ export const createShiprocketOrder = async (orderData, user, deliveryAddress, pa
             billing_email: user.email,
             billing_phone: deliveryAddress.phoneNumber || user.phoneNumber,
             shipping_is_billing: true,
-            order_items: orderData.items && orderData.items.length > 0 ? orderData.items.map(item => ({
-                name: item.product?.name || "Kosmico Wellness Product",
-                sku: "KOSMICO-" + (item.product?._id || "001").toString().slice(-6),
-                units: item.qty || 1,
-                selling_price: item.price || (orderData.amount / (item.qty || 1))
-            })) : [
+            order_items: orderData.items && orderData.items.length > 0 ? orderData.items.flatMap(item => {
+                const productName = item.product?.name || "Kosmico Wellness Product";
+                const sku = "KOSMICO-" + (item.product?._id || "001").toString().slice(-6);
+                const paidLine = {
+                    name: productName,
+                    sku,
+                    units: item.qty || 1,
+                    selling_price: item.price || (orderData.amount / (item.qty || 1))
+                };
+                if (item.freeQty && item.freeQty > 0) {
+                    return [
+                        paidLine,
+                        {
+                            name: `${productName} (Free - Buy 2 Get 1)`,
+                            sku: `${sku}-FREE`,
+                            units: item.freeQty,
+                            selling_price: 0
+                        }
+                    ];
+                }
+                return [paidLine];
+            }) : [
                 {
                     name: "Kosmico Wellness Products", // Dummy product name as fallback for old orders
                     sku: "KOSMICO-001",

@@ -13,8 +13,10 @@ import {
   getAdminProducts,
   toggleProductVisibility,
   toggleProductNotify,
+  toggleProductBogo,
   requestProductNotification,
-  uploadProductImage
+  uploadProductImage,
+  getBuy2Get1Products
 } from '../controllers/productController.js';
 import { protectAdmin } from '../middleware/adminMiddleware.js';
 import { protect } from '../middleware/authMiddleware.js';
@@ -31,6 +33,9 @@ router.get('/categories', getProductCategories);
 
 // Get bestseller products
 router.get('/bestsellers', getBestsellerProducts);
+
+// Get Buy 2 Get 1 Free section products (User Side)
+router.get(['/buy-2-get-1', '/offers/buy-2-get-1'], getBuy2Get1Products);
 
 // Get single product
 router.get('/:id', getProductById);
@@ -89,6 +94,15 @@ const toggleNotifyPaths = [
 router.put(toggleNotifyPaths, protectAdmin, toggleProductNotify);
 router.patch(toggleNotifyPaths, protectAdmin, toggleProductNotify);
 router.post(toggleNotifyPaths, protectAdmin, toggleProductNotify);
+
+// Toggle Buy 2 Get 1 Free offer on a product (Admin endpoint)
+const toggleBogoPaths = [
+  '/admin/toggle-bogo/:id',
+  '/toggle-bogo/:id',
+  '/admin/buy-2-get-1/:id'
+];
+router.put(toggleBogoPaths, protectAdmin, toggleProductBogo);
+router.patch(toggleBogoPaths, protectAdmin, toggleProductBogo);
 
 // Delete product (Admin endpoint)
 router.delete(['/admin/delete-product/:id', '/delete-product/:id', '/:id'], protectAdmin, deleteProduct);

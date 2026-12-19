@@ -31,6 +31,14 @@ const orderSchema = new mongoose.Schema({
       price: {
         type: Number,
         required: true,
+      },
+      freeQty: {
+        type: Number,
+        default: 0,
+      },
+      buy2Get1FreeApplied: {
+        type: Boolean,
+        default: false,
       }
     }
   ],
@@ -63,6 +71,14 @@ const orderSchema = new mongoose.Schema({
     type: String,
   },
   discountAmount: {
+    type: Number,
+    default: 0,
+  },
+  totalFreeItems: {
+    type: Number,
+    default: 0,
+  },
+  bogoDiscountAmount: {
     type: Number,
     default: 0,
   },

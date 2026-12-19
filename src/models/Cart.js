@@ -12,6 +12,15 @@ const cartItemSchema = new mongoose.Schema({
     default: 1,
     min: [1, 'Quantity can not be less then 1.'],
   },
+  buy2Get1FreeSelected: {
+    type: Boolean,
+    default: false,
+  },
+  freeQuantity: {
+    type: Number,
+    default: 0,
+    min: [0, 'Free quantity cannot be negative.'],
+  },
 });
 
 const cartSchema = new mongoose.Schema(

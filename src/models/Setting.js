@@ -7,6 +7,10 @@ const settingSchema = new mongoose.Schema(
       default: 149,
       required: true
     },
+    buy2Get1FreeForAll: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

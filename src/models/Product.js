@@ -69,6 +69,10 @@ const productSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    buy2Get1Free: {
+      type: Boolean,
+      default: false,
+    },
     notifySubscribers: [{
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User'

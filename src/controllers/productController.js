@@ -5,6 +5,7 @@ import Order from '../models/Order.js';
 import User from '../models/User.js';
 import Notification from '../models/Notification.js';
 import { sendMulticastNotification } from '../config/firebase.js';
+import { isGlobalBogoEnabled, getProductBogoFields } from '../utils/bogoHelper.js';
 import * as cheerio from 'cheerio';
 import jwt from 'jsonwebtoken';
 import fs from 'fs';
@@ -253,10 +254,16 @@ const getProducts = async (req, res, next) => {
       } catch (e) { }
     }
 
-    const { q, category, minPrice, maxPrice, rating } = req.query;
+    const { q, category, minPrice, maxPrice, rating, buy2Get1Free } = req.query;
+    const globalBogo = await isGlobalBogoEnabled();
     let query = {};
     if (!isAdmin) {
       query.visibility = { $ne: false }; // Only show visible products to non-admins
+    }
+
+    if (buy2Get1Free === 'true' && !globalBogo) {
+      query.buy2Get1Free = true;
+      query.notify = { $ne: true };
     }
 
     // Search by name (keyword)
@@ -296,6 +303,7 @@ const getProducts = async (req, res, next) => {
       p.isPurchasable = !p.notify && p.countInStock > 0;
       p.stockStatus = p.notify ? 'Notify' : (p.countInStock > 0 ? `In Stock (${p.countInStock})` : 'Out of Stock');
       p.id = p._id.toString();
+      Object.assign(p, getProductBogoFields(p, globalBogo));
       if (!p.images || p.images.length === 0) {
         p.images = p.image ? [p.image] : [];
       }
@@ -334,12 +342,14 @@ const getProductById = async (req, res, next) => {
     }
     const product = await Product.findOne(query);
     if (product) {
+      const globalBogo = await isGlobalBogoEnabled();
       const prodObj = product.toObject ? product.toObject({ virtuals: true }) : product;
       prodObj.notify = prodObj.notify === true;
       prodObj.notifyStatus = prodObj.notify ? 'Notify' : 'No Notify';
       prodObj.canBuy = !prodObj.notify && prodObj.countInStock > 0;
       prodObj.isPurchasable = !prodObj.notify && prodObj.countInStock > 0;
       prodObj.stockStatus = prodObj.notify ? 'Notify' : (prodObj.countInStock > 0 ? `In Stock (${prodObj.countInStock})` : 'Out of Stock');
+      Object.assign(prodObj, getProductBogoFields(prodObj, globalBogo));
       if (!prodObj.images || prodObj.images.length === 0) {
         prodObj.images = prodObj.image ? [prodObj.image] : [];
       }
@@ -401,6 +411,7 @@ const createProduct = async (req, res, next) => {
       stock, 
       visibility,
       notify,
+      buy2Get1Free,
       sendNotification,
       isNotify,
       productUrl, 
@@ -499,6 +510,7 @@ const createProduct = async (req, res, next) => {
       countInStock: finalStock,
       visibility: visibility !== undefined ? parseBoolean(visibility, true) : true,
       notify: finalNotify,
+      buy2Get1Free: buy2Get1Free !== undefined ? parseBoolean(buy2Get1Free, false) : false,
       keyBenefits: keyBenefits || [],
       ingredients: Array.isArray(ingredients) ? ingredients.join(', ') : (ingredients || ''),
       highlights: highlights || [],
@@ -777,6 +789,9 @@ const updateProduct = async (req, res, next) => {
       if (finalStock !== undefined) product.countInStock = finalStock;
 
       if (visibility !== undefined) product.visibility = parseBoolean(visibility, product.visibility);
+      if (req.body.buy2Get1Free !== undefined) {
+        product.buy2Get1Free = parseBoolean(req.body.buy2Get1Free, product.buy2Get1Free);
+      }
 
       // Handle notify switch (ON / OFF)
       const notifyVal = notify !== undefined ? notify : (sendNotification !== undefined ? sendNotification : isNotify);
@@ -846,6 +861,7 @@ const getAdminProducts = async (req, res, next) => {
       p.isPurchasable = !p.notify && p.countInStock > 0;
       p.stockStatus = p.notify ? 'Notify' : (p.countInStock > 0 ? `In Stock (${p.countInStock})` : 'Out of Stock');
       p.id = p._id.toString();
+      Object.assign(p, getProductBogoFields(p, globalBogo));
       if (!p.images || p.images.length === 0) {
         p.images = p.image ? [p.image] : [];
       }
@@ -1013,6 +1029,86 @@ const uploadProductImage = async (req, res, next) => {
   }
 };
 
+// @desc    Get all products eligible for Buy 2 Get 1 Free section (User Side)
+// @route   GET /api/products/buy-2-get-1
+// @access  Public
+const getBuy2Get1Products = async (req, res, next) => {
+  try {
+    const globalBogo = await isGlobalBogoEnabled();
+    const query = {
+      visibility: { $ne: false },
+      notify: { $ne: true },
+    };
+    if (!globalBogo) {
+      query.buy2Get1Free = true;
+    }
+
+    const products = await Product.find(query).lean();
+    const categories = await Category.find({});
+
+    const formatted = products.map((p) => {
+      p.stock = p.countInStock;
+      p.notify = p.notify === true;
+      p.canBuy = !p.notify && p.countInStock > 0;
+      p.isPurchasable = !p.notify && p.countInStock > 0;
+      p.canOrderWithOffer = !p.notify && p.countInStock >= 3;
+      p.stockStatus = p.countInStock > 0 ? `In Stock (${p.countInStock})` : 'Out of Stock';
+      p.id = p._id.toString();
+      if (!p.images || p.images.length === 0) {
+        p.images = p.image ? [p.image] : [];
+      }
+      if (p.category && String(p.category).match(/^[0-9a-fA-F]{24}$/)) {
+        const cat = categories.find((c) => c._id.toString() === p.category);
+        if (cat) p.category = cat.name;
+      }
+      Object.assign(p, getProductBogoFields(p, globalBogo));
+      return p;
+    });
+
+    res.json({
+      success: true,
+      sectionTitle: 'Buy 2 Get 1 Free',
+      badgeText: '2 Pe 1 Free',
+      offerCode: 'BUY2GET1',
+      description: 'Select any product, add 2 quantity, and get 1 item FREE!',
+      globalOfferEnabled: globalBogo,
+      count: formatted.length,
+      products: formatted,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Toggle Buy 2 Get 1 Free offer on a product (Admin)
+// @route   PUT /api/products/admin/toggle-bogo/:id
+// @access  Private/Admin
+const toggleProductBogo = async (req, res, next) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) {
+      res.status(404);
+      throw new Error('Product not found');
+    }
+
+    if (req.body.buy2Get1Free !== undefined) {
+      product.buy2Get1Free = parseBoolean(req.body.buy2Get1Free, !product.buy2Get1Free);
+    } else {
+      product.buy2Get1Free = !product.buy2Get1Free;
+    }
+
+    const updatedProduct = await product.save();
+    res.json({
+      success: true,
+      message: `Buy 2 Get 1 Free ${updatedProduct.buy2Get1Free ? 'enabled' : 'disabled'} for "${updatedProduct.name}"`,
+      buy2Get1Free: updatedProduct.buy2Get1Free,
+      product: updatedProduct,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export {
   getProducts,
   getProductById,
@@ -1028,5 +1124,7 @@ export {
   toggleProductVisibility,
   toggleProductNotify,
   requestProductNotification,
-  uploadProductImage
+  uploadProductImage,
+  getBuy2Get1Products,
+  toggleProductBogo
 };

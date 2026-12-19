@@ -137,3 +137,41 @@ export const saveAdminSubscriptionPlan = async (req, res, next) => {
     next(error);
   }
 };
+
+// @desc    Get global Buy 2 Get 1 Free setting (Public/User)
+// @route   GET /api/settings/buy-2-get-1
+// @access  Public
+export const getBuy2Get1Setting = async (req, res, next) => {
+  try {
+    const settings = await getSettingsDoc();
+    res.json({
+      success: true,
+      buy2Get1FreeForAll: Boolean(settings.buy2Get1FreeForAll),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Toggle global Buy 2 Get 1 Free setting (Admin)
+// @route   PUT /api/settings/buy-2-get-1
+// @access  Private/Admin
+export const updateBuy2Get1Setting = async (req, res, next) => {
+  try {
+    const settings = await getSettingsDoc();
+    const rawVal = req.body.buy2Get1FreeForAll ?? req.body.enabled;
+    if (rawVal !== undefined) {
+      settings.buy2Get1FreeForAll = rawVal === true || rawVal === 'true' || rawVal === 1;
+    } else {
+      settings.buy2Get1FreeForAll = !settings.buy2Get1FreeForAll;
+    }
+    await settings.save();
+    res.json({
+      success: true,
+      message: `Store-wide Buy 2 Get 1 Free ${settings.buy2Get1FreeForAll ? 'enabled' : 'disabled'}`,
+      buy2Get1FreeForAll: settings.buy2Get1FreeForAll,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
