@@ -597,76 +597,263 @@ const extractProductData = async (req, res, next) => {
   }
 };
 
-// @desc    Fetch product reviews
+// @desc    Fetch product reviews (with optional star filter & pagination)
 // @route   GET /api/products/:id/reviews
 // @access  Public
 const getProductReviews = async (req, res, next) => {
   try {
-    const product = await Product.findById(req.params.id);
-    if (product) {
-      res.json(product.reviews);
-    } else {
+    const product = await Product.findById(req.params.id).lean();
+    if (!product) {
       res.status(404);
       throw new Error('Product not found');
     }
+
+    const { rating } = req.query;
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 10));
+
+    // Fetch delivered user IDs for this product to compute accurate isVerifiedPurchase
+    const deliveredOrders = await Order.find({
+      'items.product': product._id,
+      orderStatus: 'Delivered',
+    })
+      .select('user')
+      .lean();
+    const verifiedUserIds = new Set(deliveredOrders.map((o) => o.user?.toString()));
+
+    let reviews = (product.reviews || []).map((r) => ({
+      _id: r._id,
+      name: r.name,
+      rating: r.rating,
+      title: r.title || '',
+      comment: r.comment,
+      images: Array.isArray(r.images) ? r.images : [],
+      user: r.user,
+      isVerifiedPurchase:
+        r.isVerifiedPurchase === true || verifiedUserIds.has(r.user?.toString()),
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+    }));
+
+    // Optional star rating filter (1-5)
+    if (rating !== undefined && rating !== '') {
+      const targetRating = Number(rating);
+      if (!Number.isNaN(targetRating)) {
+        reviews = reviews.filter((r) => Math.round(r.rating) === targetRating);
+      }
+    }
+
+    // Sort newest first
+    reviews.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    const total = reviews.length;
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const startIndex = (page - 1) * limit;
+    const paginatedReviews = reviews.slice(startIndex, startIndex + limit);
+
+    res.json({
+      success: true,
+      reviews: paginatedReviews,
+      meta: {
+        total,
+        page,
+        pages,
+      },
+    });
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Create a new product review
+// @desc    Create a new product review (supports up to 4 images + optional title)
 // @route   POST /api/products/:id/reviews
 // @access  Private
 const createProductReview = async (req, res, next) => {
   try {
-    const { rating, comment } = req.body;
+    const { rating, comment, title, images } = req.body;
     const product = await Product.findById(req.params.id);
 
-    if (product) {
-      // 1. Verify if user has purchased and received this product
-      const hasOrdered = await Order.findOne({
-        user: req.user._id,
-        'items.product': req.params.id,
-        orderStatus: 'Delivered'
-      });
-
-      if (!hasOrdered) {
-        res.status(400);
-        throw new Error('You can only review products that you have purchased and received.');
-      }
-
-      // 2. Check if already reviewed
-      const alreadyReviewed = product.reviews.find(
-        (r) => r.user.toString() === req.user._id.toString()
-      );
-
-      if (alreadyReviewed) {
-        // If already reviewed, update the existing review
-        alreadyReviewed.rating = Number(rating);
-        alreadyReviewed.comment = comment;
-      } else {
-        // Otherwise, add a new review
-        const review = {
-          name: req.user.name,
-          rating: Number(rating),
-          comment,
-          user: req.user._id,
-        };
-        product.reviews.push(review);
-      }
-
-      // 3. Recalculate average rating
-      product.numReviews = product.reviews.length;
-      product.rating =
-        product.reviews.reduce((acc, item) => item.rating + acc, 0) /
-        product.reviews.length;
-
-      await product.save();
-      res.status(201).json({ message: 'Review saved successfully' });
-    } else {
+    if (!product) {
       res.status(404);
       throw new Error('Product not found');
     }
+
+    const numericRating = Number(rating);
+    if (!numericRating || numericRating < 1 || numericRating > 5) {
+      res.status(400);
+      throw new Error('Valid rating between 1 and 5 is required');
+    }
+
+    if (!comment || !String(comment).trim()) {
+      res.status(400);
+      throw new Error('Review comment is required');
+    }
+
+    // 1. Check if user has a Delivered order for this product (Verified Purchase)
+    const hasOrdered = await Order.findOne({
+      user: req.user._id,
+      'items.product': req.params.id,
+      orderStatus: 'Delivered',
+    }).lean();
+    const isVerifiedPurchase = Boolean(hasOrdered);
+
+    // 2. Collect up to 4 review images (uploaded multipart files and/or URLs)
+    const uploadedUrls = getUploadedFileUrls(req);
+    const bodyImages = parseImagesField(images);
+    const finalImages = [...uploadedUrls];
+    for (const img of bodyImages) {
+      const processed = await processImageString(img, req);
+      if (processed && !finalImages.includes(processed)) {
+        finalImages.push(processed);
+      }
+    }
+    const cappedImages = finalImages.slice(0, 4);
+
+    // 3. Check if already reviewed -> update or add
+    const alreadyReviewed = product.reviews.find(
+      (r) => r.user.toString() === req.user._id.toString()
+    );
+
+    let savedReview;
+    if (alreadyReviewed) {
+      alreadyReviewed.rating = numericRating;
+      alreadyReviewed.comment = String(comment).trim();
+      if (title !== undefined) alreadyReviewed.title = String(title).trim();
+      if (cappedImages.length > 0) alreadyReviewed.images = cappedImages;
+      alreadyReviewed.isVerifiedPurchase = isVerifiedPurchase;
+      savedReview = alreadyReviewed;
+    } else {
+      const review = {
+        name: req.user.name,
+        rating: numericRating,
+        title: title ? String(title).trim() : '',
+        comment: String(comment).trim(),
+        images: cappedImages,
+        isVerifiedPurchase,
+        user: req.user._id,
+      };
+      product.reviews.push(review);
+      savedReview = product.reviews[product.reviews.length - 1];
+    }
+
+    // 4. Recalculate average rating
+    product.numReviews = product.reviews.length;
+    product.rating =
+      product.reviews.reduce((acc, item) => item.rating + acc, 0) /
+      product.reviews.length;
+
+    await product.save();
+    res.status(201).json({
+      success: true,
+      message: 'Review saved successfully',
+      review: {
+        _id: savedReview._id,
+        name: savedReview.name,
+        rating: savedReview.rating,
+        title: savedReview.title || '',
+        comment: savedReview.comment,
+        images: savedReview.images || [],
+        isVerifiedPurchase: Boolean(savedReview.isVerifiedPurchase),
+        user: savedReview.user,
+        createdAt: savedReview.createdAt,
+        updatedAt: savedReview.updatedAt,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Global reviews across all products
+// @route   GET /api/reviews
+// @access  Public
+const getAllReviews = async (req, res, next) => {
+  try {
+    const { rating, sort = 'latest' } = req.query;
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 20));
+
+    const products = await Product.find({
+      visibility: { $ne: false },
+      'reviews.0': { $exists: true },
+    })
+      .select('name image reviews')
+      .lean();
+
+    const deliveredOrders = await Order.find({ orderStatus: 'Delivered' })
+      .select('user items.product')
+      .lean();
+    const verifiedPairs = new Set();
+    for (const ord of deliveredOrders) {
+      const uid = ord.user?.toString();
+      for (const it of ord.items || []) {
+        if (uid && it.product) {
+          verifiedPairs.add(`${it.product.toString()}:${uid}`);
+        }
+      }
+    }
+
+    let allReviews = [];
+    for (const prod of products) {
+      const pid = prod._id.toString();
+      const slug = (prod.name || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+
+      for (const r of prod.reviews || []) {
+        allReviews.push({
+          _id: r._id,
+          name: r.name,
+          rating: r.rating,
+          title: r.title || '',
+          comment: r.comment,
+          images: Array.isArray(r.images) ? r.images : [],
+          user: r.user,
+          isVerifiedPurchase:
+            r.isVerifiedPurchase === true ||
+            verifiedPairs.has(`${pid}:${r.user?.toString()}`),
+          createdAt: r.createdAt,
+          updatedAt: r.updatedAt,
+          productId: pid,
+          productName: prod.name,
+          productSlug: slug,
+          productImage: prod.image,
+        });
+      }
+    }
+
+    if (rating !== undefined && rating !== '') {
+      const targetRating = Number(rating);
+      if (!Number.isNaN(targetRating)) {
+        allReviews = allReviews.filter((r) => Math.round(r.rating) === targetRating);
+      }
+    }
+
+    if (sort === 'top') {
+      allReviews.sort(
+        (a, b) =>
+          b.rating - a.rating ||
+          new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+      );
+    } else {
+      allReviews.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    }
+
+    const total = allReviews.length;
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const startIndex = (page - 1) * limit;
+    const paginated = allReviews.slice(startIndex, startIndex + limit);
+
+    res.json({
+      success: true,
+      reviews: paginated,
+      meta: {
+        total,
+        page,
+        pages,
+      },
+    });
   } catch (error) {
     next(error);
   }
@@ -1126,5 +1313,6 @@ export {
   requestProductNotification,
   uploadProductImage,
   getBuy2Get1Products,
-  toggleProductBogo
+  toggleProductBogo,
+  getAllReviews
 };

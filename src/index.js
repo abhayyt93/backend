@@ -14,6 +14,7 @@ import { maintenanceMiddleware } from './middleware/maintenanceMiddleware.js';
 import { upload, uploadAny } from './middleware/uploadMiddleware.js';
 
 import productRoutes from './routes/productRoutes.js';
+import { getAllReviews } from './controllers/productController.js';
 import wishlistRoutes from './routes/wishlistRoutes.js';
 import categoryRoutes from './routes/categoryRoutes.js';
 import couponRoutes from './routes/couponRoutes.js';
@@ -133,6 +134,7 @@ app.use('/users', adminRoutes);
 app.use('/api/admin/users', adminRoutes);
 app.use('/api/system', systemRoutes);
 app.use('/api/products', productRoutes);
+app.get('/api/reviews', getAllReviews);
 app.use('/api/admin/products', productRoutes); // Alias for Admin Panel Base URL compatibility
 app.use('/products', productRoutes);           // Handles admin frontend missing /api
 app.use('/admin/products', productRoutes);     // Handles admin frontend /admin/products

@@ -46,8 +46,8 @@ router.post(['/:id/notify-me', '/:id/notify'], protect, requestProductNotificati
 // Get single product reviews
 router.get('/:id/reviews', getProductReviews);
 
-// Add product review
-router.post('/:id/reviews', protect, createProductReview);
+// Add product review (supports multipart/form-data images up to 4 + optional title)
+router.post('/:id/reviews', protect, uploadAny, createProductReview);
 
 // Extract product data from URL (Admin endpoint)
 router.post(['/admin/extract-url', '/extract-url'], protectAdmin, extractProductData);

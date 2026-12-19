@@ -4,7 +4,10 @@ const reviewSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
     rating: { type: Number, required: true },
+    title: { type: String, default: '' },
     comment: { type: String, required: true },
+    images: { type: [String], default: [] },
+    isVerifiedPurchase: { type: Boolean, default: false },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       required: true,
