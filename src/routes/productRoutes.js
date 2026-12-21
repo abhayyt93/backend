@@ -95,14 +95,20 @@ router.put(toggleNotifyPaths, protectAdmin, toggleProductNotify);
 router.patch(toggleNotifyPaths, protectAdmin, toggleProductNotify);
 router.post(toggleNotifyPaths, protectAdmin, toggleProductNotify);
 
-// Toggle Buy 2 Get 1 Free offer on a product (Admin endpoint)
+// Toggle Buy 2 Get 1 Free offer on an individual product (Admin endpoint)
 const toggleBogoPaths = [
   '/admin/toggle-bogo/:id',
   '/toggle-bogo/:id',
-  '/admin/buy-2-get-1/:id'
+  '/admin/buy-2-get-1/:id',
+  '/buy-2-get-1/:id',
+  '/admin/buy-2-get-1/visibility/:id',
+  '/buy-2-get-1/visibility/:id',
+  '/admin/toggle-bogo-visibility/:id',
+  '/toggle-bogo-visibility/:id'
 ];
 router.put(toggleBogoPaths, protectAdmin, toggleProductBogo);
 router.patch(toggleBogoPaths, protectAdmin, toggleProductBogo);
+router.post(toggleBogoPaths, protectAdmin, toggleProductBogo);
 
 // Delete product (Admin endpoint)
 router.delete(['/admin/delete-product/:id', '/delete-product/:id', '/:id'], protectAdmin, deleteProduct);

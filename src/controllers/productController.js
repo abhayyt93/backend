@@ -1042,6 +1042,7 @@ const deleteProduct = async (req, res, next) => {
 const getAdminProducts = async (req, res, next) => {
   try {
     const products = await Product.find({}).sort({ createdAt: -1 }).lean();
+    const { globalBogo, offerVisible } = await getBogoSettings();
 
     // Attach categoryName for the frontend list view (leave category as ID for Edit form)
     const categories = await Category.find({});
@@ -1053,6 +1054,7 @@ const getAdminProducts = async (req, res, next) => {
       p.isPurchasable = !p.notify && p.countInStock > 0;
       p.stockStatus = p.notify ? 'Notify' : (p.countInStock > 0 ? `In Stock (${p.countInStock})` : 'Out of Stock');
       p.id = p._id.toString();
+      p.buy2Get1FreeProduct = Boolean(p.buy2Get1Free);
       Object.assign(p, getProductBogoFields(p, globalBogo, offerVisible));
       if (!p.images || p.images.length === 0) {
         p.images = p.image ? [p.image] : [];
@@ -1289,8 +1291,8 @@ const getBuy2Get1Products = async (req, res, next) => {
   }
 };
 
-// @desc    Toggle Buy 2 Get 1 Free offer on a product (Admin)
-// @route   PUT /api/products/admin/toggle-bogo/:id
+// @desc    Toggle Buy 2 Get 1 Free offer on an individual product (Admin)
+// @route   PUT/PATCH/POST /api/products/admin/toggle-bogo/:id
 // @access  Private/Admin
 const toggleProductBogo = async (req, res, next) => {
   try {
@@ -1300,8 +1302,18 @@ const toggleProductBogo = async (req, res, next) => {
       throw new Error('Product not found');
     }
 
-    if (req.body.buy2Get1Free !== undefined) {
-      product.buy2Get1Free = parseBoolean(req.body.buy2Get1Free, !product.buy2Get1Free);
+    const rawVisible =
+      req.body.buy2Get1Free ??
+      req.body.offerVisible ??
+      req.body.visible ??
+      req.body.isVisible ??
+      req.body.enabled;
+    const rawHidden = req.body.isHidden ?? req.body.hidden ?? req.body.hide;
+
+    if (rawVisible !== undefined) {
+      product.buy2Get1Free = parseBoolean(rawVisible, !product.buy2Get1Free);
+    } else if (rawHidden !== undefined) {
+      product.buy2Get1Free = !parseBoolean(rawHidden, false);
     } else {
       product.buy2Get1Free = !product.buy2Get1Free;
     }
@@ -1309,8 +1321,10 @@ const toggleProductBogo = async (req, res, next) => {
     const updatedProduct = await product.save();
     res.json({
       success: true,
-      message: `Buy 2 Get 1 Free ${updatedProduct.buy2Get1Free ? 'enabled' : 'disabled'} for "${updatedProduct.name}"`,
+      message: `Buy 2 Get 1 Free ${updatedProduct.buy2Get1Free ? 'shown (enabled)' : 'hidden (disabled)'} for "${updatedProduct.name}"`,
       buy2Get1Free: updatedProduct.buy2Get1Free,
+      offerVisible: updatedProduct.buy2Get1Free,
+      isHidden: !updatedProduct.buy2Get1Free,
       product: updatedProduct,
     });
   } catch (error) {

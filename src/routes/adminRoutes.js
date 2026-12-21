@@ -61,6 +61,7 @@ import {
   updateBuy2Get1Setting,
   toggleBuy2Get1Visibility
 } from '../controllers/settingController.js';
+import { toggleProductBogo } from '../controllers/productController.js';
 import { protectAdmin } from '../middleware/adminMiddleware.js';
 import { upload } from '../middleware/uploadMiddleware.js';
 import { sendWhatsAppTemplateToUser, getWhatsAppTemplates } from '../controllers/whatsappController.js';
@@ -183,5 +184,16 @@ router.patch('/buy-2-get-1', protectAdmin, updateBuy2Get1Setting);
 router.put(['/buy-2-get-1/visibility', '/buy-2-get-1/toggle-visibility', '/buy-2-get-1/toggle'], protectAdmin, toggleBuy2Get1Visibility);
 router.post(['/buy-2-get-1/visibility', '/buy-2-get-1/toggle-visibility', '/buy-2-get-1/toggle'], protectAdmin, toggleBuy2Get1Visibility);
 router.patch(['/buy-2-get-1/visibility', '/buy-2-get-1/toggle-visibility', '/buy-2-get-1/toggle'], protectAdmin, toggleBuy2Get1Visibility);
+
+// Per-Product Buy 2 Get 1 Free Toggle aliases under /api/admin/...
+const adminProductBogoPaths = [
+  '/toggle-bogo/:id',
+  '/toggle-bogo-visibility/:id',
+  '/buy-2-get-1/:id',
+  '/buy-2-get-1/visibility/:id'
+];
+router.put(adminProductBogoPaths, protectAdmin, toggleProductBogo);
+router.patch(adminProductBogoPaths, protectAdmin, toggleProductBogo);
+router.post(adminProductBogoPaths, protectAdmin, toggleProductBogo);
 
 export default router;

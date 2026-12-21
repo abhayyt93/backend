@@ -34,6 +34,7 @@ import {
   updateBuy2Get1Setting,
   toggleBuy2Get1Visibility
 } from './controllers/settingController.js';
+import { toggleProductBogo } from './controllers/productController.js';
 import { protectAdmin } from './middleware/adminMiddleware.js';
 import stepRoutes from './routes/stepRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
@@ -189,6 +190,9 @@ for (const base of bogoDirectBases) {
   app.put([`${base}/visibility`, `${base}/toggle-visibility`, `${base}/toggle`], protectAdmin, toggleBuy2Get1Visibility);
   app.post([`${base}/visibility`, `${base}/toggle-visibility`, `${base}/toggle`], protectAdmin, toggleBuy2Get1Visibility);
   app.patch([`${base}/visibility`, `${base}/toggle-visibility`, `${base}/toggle`], protectAdmin, toggleBuy2Get1Visibility);
+  app.put([`${base}/:id`, `${base}/visibility/:id`], protectAdmin, toggleProductBogo);
+  app.post([`${base}/:id`, `${base}/visibility/:id`], protectAdmin, toggleProductBogo);
+  app.patch([`${base}/:id`, `${base}/visibility/:id`], protectAdmin, toggleProductBogo);
 }
 app.use('/api/admin/subscriptions', settingRoutes); // Admin alias for subscriptions
 app.use('/admin/subscriptions', settingRoutes);
