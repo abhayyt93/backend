@@ -391,9 +391,19 @@ const getProductCategories = async (req, res, next) => {
 // @access  Public
 const getBestsellerProducts = async (req, res, next) => {
   try {
+    const { globalBogo, offerVisible } = await getBogoSettings();
     // Top 5 visible products sorted by rating and numReviews
-    const products = await Product.find({ visibility: { $ne: false } }).sort({ rating: -1, numReviews: -1 }).limit(5);
-    res.json(products);
+    const products = await Product.find({ visibility: { $ne: false } })
+      .sort({ rating: -1, numReviews: -1 })
+      .limit(5);
+
+    const formatted = products.map((product) => {
+      const prodObj = product.toObject ? product.toObject({ virtuals: true }) : product;
+      Object.assign(prodObj, getProductBogoFields(prodObj, globalBogo, offerVisible));
+      return prodObj;
+    });
+
+    res.json(formatted);
   } catch (error) {
     next(error);
   }
