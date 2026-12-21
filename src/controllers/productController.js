@@ -3,6 +3,7 @@ import Category from '../models/Category.js';
 import Admin from '../models/Admin.js';
 import Order from '../models/Order.js';
 import User from '../models/User.js';
+import Setting from '../models/Setting.js';
 import Notification from '../models/Notification.js';
 import { sendMulticastNotification } from '../config/firebase.js';
 import { getBogoSettings, getProductBogoFields } from '../utils/bogoHelper.js';
@@ -1329,6 +1330,12 @@ const toggleProductBogo = async (req, res, next) => {
     }
 
     const updatedProduct = await product.save();
+
+    // If admin explicitly disables BOGO on an individual product, ensure store-wide override is off
+    if (!updatedProduct.buy2Get1Free) {
+      await Setting.updateMany({ buy2Get1FreeForAll: true }, { $set: { buy2Get1FreeForAll: false } });
+    }
+
     res.json({
       success: true,
       message: `Buy 2 Get 1 Free ${updatedProduct.buy2Get1Free ? 'shown (enabled)' : 'hidden (disabled)'} for "${updatedProduct.name}"`,
