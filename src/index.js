@@ -35,6 +35,15 @@ import {
   toggleBuy2Get1Visibility
 } from './controllers/settingController.js';
 import { toggleProductBogo } from './controllers/productController.js';
+import {
+  adminLogin,
+  adminSignup,
+  adminSignupVerify,
+  forgotPassword,
+  verifyOTP,
+  resetPassword,
+  getDashboardData
+} from './controllers/adminController.js';
 import { protectAdmin } from './middleware/adminMiddleware.js';
 import stepRoutes from './routes/stepRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
@@ -136,6 +145,15 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/admin', adminRoutes);
 app.use('/api/api/admin', adminRoutes);
+
+// Direct Admin Auth & Dashboard aliases (for Admin App calling /api/login, /api/dashboard, etc.)
+app.post('/api/login', adminLogin);
+app.post('/api/signup', adminSignup);
+app.post('/api/signup-verify', adminSignupVerify);
+app.post('/api/forgot-password', forgotPassword);
+app.post('/api/verify-otp', verifyOTP);
+app.post('/api/reset-password', resetPassword);
+app.get('/api/dashboard', protectAdmin, getDashboardData);
 app.use('/api/users', adminRoutes); // Admin User Management aliases
 app.use('/users', adminRoutes);
 app.use('/api/admin/users', adminRoutes);
