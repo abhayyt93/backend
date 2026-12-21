@@ -144,8 +144,12 @@ export const saveAdminSubscriptionPlan = async (req, res, next) => {
 export const getBuy2Get1Setting = async (req, res, next) => {
   try {
     const settings = await getSettingsDoc();
+    const offerVisible = settings.buy2Get1OfferVisible !== false;
     res.json({
       success: true,
+      offerVisible,
+      buy2Get1OfferVisible: offerVisible,
+      isHidden: !offerVisible,
       buy2Get1FreeForAll: Boolean(settings.buy2Get1FreeForAll),
     });
   } catch (error) {
@@ -153,23 +157,73 @@ export const getBuy2Get1Setting = async (req, res, next) => {
   }
 };
 
-// @desc    Toggle global Buy 2 Get 1 Free setting (Admin)
+// @desc    Update global Buy 2 Get 1 Free settings (Admin)
 // @route   PUT /api/settings/buy-2-get-1
 // @access  Private/Admin
 export const updateBuy2Get1Setting = async (req, res, next) => {
   try {
     const settings = await getSettingsDoc();
-    const rawVal = req.body.buy2Get1FreeForAll ?? req.body.enabled;
-    if (rawVal !== undefined) {
-      settings.buy2Get1FreeForAll = rawVal === true || rawVal === 'true' || rawVal === 1;
-    } else {
+    const rawGlobal = req.body.buy2Get1FreeForAll ?? req.body.enabled;
+    const rawVisible = req.body.offerVisible ?? req.body.buy2Get1OfferVisible ?? req.body.visible;
+    const rawHidden = req.body.isHidden ?? req.body.hidden ?? req.body.hide;
+
+    if (rawGlobal !== undefined) {
+      settings.buy2Get1FreeForAll = rawGlobal === true || rawGlobal === 'true' || rawGlobal === 1;
+    } else if (rawVisible === undefined && rawHidden === undefined) {
       settings.buy2Get1FreeForAll = !settings.buy2Get1FreeForAll;
     }
+
+    if (rawVisible !== undefined) {
+      settings.buy2Get1OfferVisible = rawVisible === true || rawVisible === 'true' || rawVisible === 1;
+    } else if (rawHidden !== undefined) {
+      const isHidden = rawHidden === true || rawHidden === 'true' || rawHidden === 1;
+      settings.buy2Get1OfferVisible = !isHidden;
+    }
+
     await settings.save();
+    const offerVisible = settings.buy2Get1OfferVisible !== false;
     res.json({
       success: true,
-      message: `Store-wide Buy 2 Get 1 Free ${settings.buy2Get1FreeForAll ? 'enabled' : 'disabled'}`,
+      message: `Buy 2 Get 1 Free settings updated (Global: ${settings.buy2Get1FreeForAll ? 'ON' : 'OFF'}, Offer ${offerVisible ? 'Visible' : 'Hidden'})`,
       buy2Get1FreeForAll: settings.buy2Get1FreeForAll,
+      offerVisible,
+      buy2Get1OfferVisible: offerVisible,
+      isHidden: !offerVisible,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Toggle Hide/Unhide Buy 2 Get 1 Free offer on Website & App (Admin)
+// @route   PUT /api/settings/buy-2-get-1/visibility
+// @access  Private/Admin
+export const toggleBuy2Get1Visibility = async (req, res, next) => {
+  try {
+    const settings = await getSettingsDoc();
+    const currentVisible = settings.buy2Get1OfferVisible !== false;
+    const rawVisible = req.body.offerVisible ?? req.body.buy2Get1OfferVisible ?? req.body.visible;
+    const rawHidden = req.body.isHidden ?? req.body.hidden ?? req.body.hide;
+
+    if (rawVisible !== undefined) {
+      settings.buy2Get1OfferVisible = rawVisible === true || rawVisible === 'true' || rawVisible === 1;
+    } else if (rawHidden !== undefined) {
+      const isHidden = rawHidden === true || rawHidden === 'true' || rawHidden === 1;
+      settings.buy2Get1OfferVisible = !isHidden;
+    } else {
+      settings.buy2Get1OfferVisible = !currentVisible;
+    }
+
+    await settings.save();
+    const offerVisible = settings.buy2Get1OfferVisible !== false;
+
+    res.json({
+      success: true,
+      message: `Buy 2 Get 1 Free offer is now ${offerVisible ? 'visible (unhidden)' : 'hidden'} on website & app`,
+      offerVisible,
+      buy2Get1OfferVisible: offerVisible,
+      isHidden: !offerVisible,
+      buy2Get1FreeForAll: Boolean(settings.buy2Get1FreeForAll),
     });
   } catch (error) {
     next(error);

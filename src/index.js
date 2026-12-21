@@ -29,6 +29,12 @@ import scanRoutes from './routes/scanRoutes.js';
 import subscriptionRoutes from './routes/subscriptionRoutes.js';
 import webhooksRoutes from './routes/webhooksRoutes.js';
 import settingRoutes from './routes/settingRoutes.js';
+import {
+  getBuy2Get1Setting,
+  updateBuy2Get1Setting,
+  toggleBuy2Get1Visibility
+} from './controllers/settingController.js';
+import { protectAdmin } from './middleware/adminMiddleware.js';
 import stepRoutes from './routes/stepRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import blogRoutes from './routes/blogRoutes.js';
@@ -167,6 +173,23 @@ app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/webhooks', webhooksRoutes);
 app.use('/api/settings', settingRoutes);
 app.use('/api/admin/settings', settingRoutes); // Alias for Admin compatibility
+
+// Direct Buy 2 Get 1 Free aliases (/api/buy-2-get-1, /buy-2-get-1, etc.)
+const bogoDirectBases = [
+  '/api/buy-2-get-1',
+  '/buy-2-get-1',
+  '/api/api/buy-2-get-1',
+  '/api/api/admin/buy-2-get-1'
+];
+for (const base of bogoDirectBases) {
+  app.get(base, getBuy2Get1Setting);
+  app.put(base, protectAdmin, updateBuy2Get1Setting);
+  app.post(base, protectAdmin, updateBuy2Get1Setting);
+  app.patch(base, protectAdmin, updateBuy2Get1Setting);
+  app.put([`${base}/visibility`, `${base}/toggle-visibility`, `${base}/toggle`], protectAdmin, toggleBuy2Get1Visibility);
+  app.post([`${base}/visibility`, `${base}/toggle-visibility`, `${base}/toggle`], protectAdmin, toggleBuy2Get1Visibility);
+  app.patch([`${base}/visibility`, `${base}/toggle-visibility`, `${base}/toggle`], protectAdmin, toggleBuy2Get1Visibility);
+}
 app.use('/api/admin/subscriptions', settingRoutes); // Admin alias for subscriptions
 app.use('/admin/subscriptions', settingRoutes);
 app.use('/api/subscriptions', settingRoutes);

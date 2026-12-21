@@ -56,6 +56,11 @@ import {
   updateAdminPartner,
   deleteAdminPartner
 } from '../controllers/partnerController.js';
+import {
+  getBuy2Get1Setting,
+  updateBuy2Get1Setting,
+  toggleBuy2Get1Visibility
+} from '../controllers/settingController.js';
 import { protectAdmin } from '../middleware/adminMiddleware.js';
 import { upload } from '../middleware/uploadMiddleware.js';
 import { sendWhatsAppTemplateToUser, getWhatsAppTemplates } from '../controllers/whatsappController.js';
@@ -169,5 +174,14 @@ router.delete('/partners/:id', protectAdmin, deleteAdminPartner);
 // Content Moderation Reports (Guideline 1.2)
 router.get('/content-reports', protectAdmin, getContentReports);
 router.put('/content-reports/:id', protectAdmin, updateContentReportStatus);
+
+// Buy 2 Get 1 Free Offer Hide/Unhide & Global Toggle (Admin)
+router.get('/buy-2-get-1', protectAdmin, getBuy2Get1Setting);
+router.put('/buy-2-get-1', protectAdmin, updateBuy2Get1Setting);
+router.post('/buy-2-get-1', protectAdmin, updateBuy2Get1Setting);
+router.patch('/buy-2-get-1', protectAdmin, updateBuy2Get1Setting);
+router.put(['/buy-2-get-1/visibility', '/buy-2-get-1/toggle-visibility', '/buy-2-get-1/toggle'], protectAdmin, toggleBuy2Get1Visibility);
+router.post(['/buy-2-get-1/visibility', '/buy-2-get-1/toggle-visibility', '/buy-2-get-1/toggle'], protectAdmin, toggleBuy2Get1Visibility);
+router.patch(['/buy-2-get-1/visibility', '/buy-2-get-1/toggle-visibility', '/buy-2-get-1/toggle'], protectAdmin, toggleBuy2Get1Visibility);
 
 export default router;

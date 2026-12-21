@@ -2,7 +2,7 @@ import Cart from '../models/Cart.js';
 import Product from '../models/Product.js';
 import { sendToUser } from '../services/fcmService.js';
 import {
-  isGlobalBogoEnabled,
+  getBogoSettings,
   isProductBogoEligible,
   calculateBogoFreeQty,
 } from '../utils/bogoHelper.js';
@@ -11,7 +11,7 @@ import {
  * Enrich a populated Cart document with Buy 2 Get 1 Free eligibility,
  * free item counts, savings, and cart summary.
  */
-const formatCartResponse = (cart, globalBogo, extra = {}) => {
+const formatCartResponse = (cart, globalBogo, offerVisible = true, extra = {}) => {
   const cartObj = cart.toObject ? cart.toObject() : { ...cart };
 
   let totalPaidItems = 0;
@@ -25,7 +25,7 @@ const formatCartResponse = (cart, globalBogo, extra = {}) => {
     const product = item.product;
     const price = Number(product?.price) || 0;
     const qty = Number(item.quantity) || 0;
-    const eligible = isProductBogoEligible(product, globalBogo);
+    const eligible = isProductBogoEligible(product, globalBogo, offerVisible);
     const potentialFreeQty = calculateBogoFreeQty(qty, eligible);
     const selected = Boolean(item.buy2Get1FreeSelected && eligible && qty >= 2);
     const freeQty = selected ? potentialFreeQty : 0;
@@ -96,8 +96,8 @@ export const getCart = async (req, res) => {
       cart = await Cart.create({ user: req.user._id, items: [] });
     }
 
-    const globalBogo = await isGlobalBogoEnabled();
-    res.json(formatCartResponse(cart, globalBogo));
+    const { globalBogo, offerVisible } = await getBogoSettings();
+    res.json(formatCartResponse(cart, globalBogo, offerVisible, { offerVisible }));
   } catch (error) {
     res.status(500).json({ message: 'Server Error', error: error.message });
   }
@@ -132,8 +132,8 @@ export const addToCart = async (req, res) => {
       });
     }
 
-    const globalBogo = await isGlobalBogoEnabled();
-    const eligible = isProductBogoEligible(product, globalBogo);
+    const { globalBogo, offerVisible } = await getBogoSettings();
+    const eligible = isProductBogoEligible(product, globalBogo, offerVisible);
 
     let cart = await Cart.findOne({ user: req.user._id });
     let previousQty = 0;
@@ -268,7 +268,8 @@ export const addToCart = async (req, res) => {
     }
 
     res.json(
-      formatCartResponse(cart, globalBogo, {
+      formatCartResponse(cart, globalBogo, offerVisible, {
+        offerVisible,
         ...(offerNotification ? { offerNotification } : {}),
       })
     );
@@ -284,7 +285,7 @@ export const selectBuy2Get1Offer = async (req, res) => {
   try {
     const { productId, selected = true, autoAddToTwo = false } = req.body;
     const isSelected = Boolean(selected);
-    const globalBogo = await isGlobalBogoEnabled();
+    const { globalBogo, offerVisible } = await getBogoSettings();
 
     let cart = await Cart.findOne({ user: req.user._id });
     if (!cart) {
@@ -303,7 +304,7 @@ export const selectBuy2Get1Offer = async (req, res) => {
         });
       }
 
-      const eligible = isProductBogoEligible(product, globalBogo);
+      const eligible = isProductBogoEligible(product, globalBogo, offerVisible);
       if (isSelected && !eligible) {
         return res.status(400).json({
           success: false,
@@ -361,7 +362,7 @@ export const selectBuy2Get1Offer = async (req, res) => {
       await cart.populate('items.product');
       for (const item of cart.items) {
         const product = item.product;
-        const eligible = isProductBogoEligible(product, globalBogo);
+        const eligible = isProductBogoEligible(product, globalBogo, offerVisible);
         if (isSelected && eligible && item.quantity >= 2) {
           const freeQty = calculateBogoFreeQty(item.quantity, eligible);
           if (item.quantity + freeQty <= product.countInStock) {
@@ -379,8 +380,9 @@ export const selectBuy2Get1Offer = async (req, res) => {
     await cart.populate('items.product');
 
     res.json(
-      formatCartResponse(cart, globalBogo, {
+      formatCartResponse(cart, globalBogo, offerVisible, {
         success: true,
+        offerVisible,
         message: isSelected
           ? 'Buy 2 Get 1 Free offer selected!'
           : 'Buy 2 Get 1 Free offer removed.',
@@ -409,8 +411,8 @@ export const removeFromCart = async (req, res) => {
     await cart.save();
     await cart.populate('items.product');
 
-    const globalBogo = await isGlobalBogoEnabled();
-    res.json(formatCartResponse(cart, globalBogo));
+    const { globalBogo, offerVisible } = await getBogoSettings();
+    res.json(formatCartResponse(cart, globalBogo, offerVisible, { offerVisible }));
   } catch (error) {
     res.status(500).json({ message: 'Server Error', error: error.message });
   }

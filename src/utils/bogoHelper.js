@@ -1,22 +1,36 @@
 import Setting from '../models/Setting.js';
 
 /**
+ * Fetch Buy 2 Get 1 Free settings (global toggle & website/app visibility).
+ * @returns {Promise<{ globalBogo: boolean, offerVisible: boolean }>}
+ */
+export const getBogoSettings = async () => {
+  const settings = await Setting.findOne().lean();
+  return {
+    globalBogo: Boolean(settings?.buy2Get1FreeForAll),
+    offerVisible: settings?.buy2Get1OfferVisible !== false,
+  };
+};
+
+/**
  * Check if the store-wide Buy 2 Get 1 Free offer is enabled in Settings.
  * @returns {Promise<boolean>}
  */
 export const isGlobalBogoEnabled = async () => {
-  const settings = await Setting.findOne().lean();
-  return Boolean(settings?.buy2Get1FreeForAll);
+  const { globalBogo } = await getBogoSettings();
+  return globalBogo;
 };
 
 /**
  * Check if a product is eligible for the Buy 2 Get 1 Free offer.
+ * Respects admin hide/unhide visibility toggle.
  * @param {Object} product - Product document or plain object
  * @param {boolean} [globalBogo=false] - Whether global BOGO is enabled
+ * @param {boolean} [offerVisible=true] - Whether BOGO offer is visible on website/app
  * @returns {boolean}
  */
-export const isProductBogoEligible = (product, globalBogo = false) => {
-  if (!product || product.notify) return false;
+export const isProductBogoEligible = (product, globalBogo = false, offerVisible = true) => {
+  if (!offerVisible || !product || product.notify) return false;
   return Boolean(product.buy2Get1Free === true || globalBogo);
 };
 
@@ -37,10 +51,11 @@ export const calculateBogoFreeQty = (quantity, isEligible) => {
  * Build standardized Buy 2 Get 1 Free offer metadata for a product.
  * @param {Object} product
  * @param {boolean} [globalBogo=false]
+ * @param {boolean} [offerVisible=true]
  * @returns {Object}
  */
-export const getProductBogoFields = (product, globalBogo = false) => {
-  const eligible = isProductBogoEligible(product, globalBogo);
+export const getProductBogoFields = (product, globalBogo = false, offerVisible = true) => {
+  const eligible = isProductBogoEligible(product, globalBogo, offerVisible);
   return {
     buy2Get1Free: eligible,
     offerTag: eligible ? 'Buy 2 Get 1 Free' : null,

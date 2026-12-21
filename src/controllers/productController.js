@@ -5,7 +5,7 @@ import Order from '../models/Order.js';
 import User from '../models/User.js';
 import Notification from '../models/Notification.js';
 import { sendMulticastNotification } from '../config/firebase.js';
-import { isGlobalBogoEnabled, getProductBogoFields } from '../utils/bogoHelper.js';
+import { getBogoSettings, getProductBogoFields } from '../utils/bogoHelper.js';
 import * as cheerio from 'cheerio';
 import jwt from 'jsonwebtoken';
 import fs from 'fs';
@@ -255,14 +255,19 @@ const getProducts = async (req, res, next) => {
     }
 
     const { q, category, minPrice, maxPrice, rating, buy2Get1Free } = req.query;
-    const globalBogo = await isGlobalBogoEnabled();
+    const { globalBogo, offerVisible } = await getBogoSettings();
     let query = {};
     if (!isAdmin) {
       query.visibility = { $ne: false }; // Only show visible products to non-admins
     }
 
-    if (buy2Get1Free === 'true' && !globalBogo) {
-      query.buy2Get1Free = true;
+    if (buy2Get1Free === 'true') {
+      if (!offerVisible) {
+        return res.json([]);
+      }
+      if (!globalBogo) {
+        query.buy2Get1Free = true;
+      }
       query.notify = { $ne: true };
     }
 
@@ -303,7 +308,7 @@ const getProducts = async (req, res, next) => {
       p.isPurchasable = !p.notify && p.countInStock > 0;
       p.stockStatus = p.notify ? 'Notify' : (p.countInStock > 0 ? `In Stock (${p.countInStock})` : 'Out of Stock');
       p.id = p._id.toString();
-      Object.assign(p, getProductBogoFields(p, globalBogo));
+      Object.assign(p, getProductBogoFields(p, globalBogo, offerVisible));
       if (!p.images || p.images.length === 0) {
         p.images = p.image ? [p.image] : [];
       }
@@ -342,14 +347,14 @@ const getProductById = async (req, res, next) => {
     }
     const product = await Product.findOne(query);
     if (product) {
-      const globalBogo = await isGlobalBogoEnabled();
+      const { globalBogo, offerVisible } = await getBogoSettings();
       const prodObj = product.toObject ? product.toObject({ virtuals: true }) : product;
       prodObj.notify = prodObj.notify === true;
       prodObj.notifyStatus = prodObj.notify ? 'Notify' : 'No Notify';
       prodObj.canBuy = !prodObj.notify && prodObj.countInStock > 0;
       prodObj.isPurchasable = !prodObj.notify && prodObj.countInStock > 0;
       prodObj.stockStatus = prodObj.notify ? 'Notify' : (prodObj.countInStock > 0 ? `In Stock (${prodObj.countInStock})` : 'Out of Stock');
-      Object.assign(prodObj, getProductBogoFields(prodObj, globalBogo));
+      Object.assign(prodObj, getProductBogoFields(prodObj, globalBogo, offerVisible));
       if (!prodObj.images || prodObj.images.length === 0) {
         prodObj.images = prodObj.image ? [prodObj.image] : [];
       }
@@ -1048,7 +1053,7 @@ const getAdminProducts = async (req, res, next) => {
       p.isPurchasable = !p.notify && p.countInStock > 0;
       p.stockStatus = p.notify ? 'Notify' : (p.countInStock > 0 ? `In Stock (${p.countInStock})` : 'Out of Stock');
       p.id = p._id.toString();
-      Object.assign(p, getProductBogoFields(p, globalBogo));
+      Object.assign(p, getProductBogoFields(p, globalBogo, offerVisible));
       if (!p.images || p.images.length === 0) {
         p.images = p.image ? [p.image] : [];
       }
@@ -1221,7 +1226,22 @@ const uploadProductImage = async (req, res, next) => {
 // @access  Public
 const getBuy2Get1Products = async (req, res, next) => {
   try {
-    const globalBogo = await isGlobalBogoEnabled();
+    const { globalBogo, offerVisible } = await getBogoSettings();
+    if (!offerVisible) {
+      return res.json({
+        success: true,
+        offerVisible: false,
+        isOfferActive: false,
+        sectionTitle: 'Buy 2 Get 1 Free',
+        badgeText: '2 Pe 1 Free',
+        offerCode: 'BUY2GET1',
+        description: 'Select any product, add 2 quantity, and get 1 item FREE!',
+        globalOfferEnabled: globalBogo,
+        count: 0,
+        products: [],
+      });
+    }
+
     const query = {
       visibility: { $ne: false },
       notify: { $ne: true },
@@ -1248,12 +1268,14 @@ const getBuy2Get1Products = async (req, res, next) => {
         const cat = categories.find((c) => c._id.toString() === p.category);
         if (cat) p.category = cat.name;
       }
-      Object.assign(p, getProductBogoFields(p, globalBogo));
+      Object.assign(p, getProductBogoFields(p, globalBogo, offerVisible));
       return p;
     });
 
     res.json({
       success: true,
+      offerVisible: true,
+      isOfferActive: formatted.length > 0,
       sectionTitle: 'Buy 2 Get 1 Free',
       badgeText: '2 Pe 1 Free',
       offerCode: 'BUY2GET1',

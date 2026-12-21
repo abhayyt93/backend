@@ -6,7 +6,7 @@ import Saveaddress from '../models/Saveaddress.js';
 import Product from '../models/Product.js';
 import Cart from '../models/Cart.js';
 import {
-  isGlobalBogoEnabled,
+  getBogoSettings,
   isProductBogoEligible,
   calculateBogoFreeQty,
 } from '../utils/bogoHelper.js';
@@ -27,7 +27,7 @@ import { isKreatoHubEntity, isKreatoHubWebhookPayload, isKreatoHubOrderById } fr
  * for order items across Razorpay, PART_COD, and COD orders.
  */
 const validateAndEnrichOrderItems = async (items, userId) => {
-  const globalBogo = await isGlobalBogoEnabled();
+  const { globalBogo, offerVisible } = await getBogoSettings();
   const userCart = userId ? await Cart.findOne({ user: userId }).lean() : null;
   const cartBogoMap = new Map();
   if (userCart?.items) {
@@ -56,7 +56,7 @@ const validateAndEnrichOrderItems = async (items, userId) => {
     }
 
     const paidQty = Number(item.qty) || 0;
-    const eligible = isProductBogoEligible(product, globalBogo);
+    const eligible = isProductBogoEligible(product, globalBogo, offerVisible);
     const requestedBogo = Boolean(
       item.buy2Get1FreeApplied ||
       item.selectBuy2Get1Free ||

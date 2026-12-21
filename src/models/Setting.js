@@ -11,6 +11,10 @@ const settingSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    buy2Get1OfferVisible: {
+      type: Boolean,
+      default: true,
+    },
   },
   {
     timestamps: true,
