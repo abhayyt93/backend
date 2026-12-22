@@ -62,6 +62,7 @@ import {
   toggleBuy2Get1Visibility
 } from '../controllers/settingController.js';
 import { toggleProductBogo } from '../controllers/productController.js';
+import { getAdminCheckoutFeedbacks } from '../controllers/checkoutFeedbackController.js';
 import { protectAdmin } from '../middleware/adminMiddleware.js';
 import { upload } from '../middleware/uploadMiddleware.js';
 import { sendWhatsAppTemplateToUser, getWhatsAppTemplates } from '../controllers/whatsappController.js';
@@ -175,6 +176,9 @@ router.delete('/partners/:id', protectAdmin, deleteAdminPartner);
 // Content Moderation Reports (Guideline 1.2)
 router.get('/content-reports', protectAdmin, getContentReports);
 router.put('/content-reports/:id', protectAdmin, updateContentReportStatus);
+
+// Checkout Exit / Payment Cancel Feedback (Admin Analytics)
+router.get('/checkout-feedback', protectAdmin, getAdminCheckoutFeedbacks);
 
 // Buy 2 Get 1 Free Offer Hide/Unhide & Global Toggle (Admin)
 router.get('/buy-2-get-1', protectAdmin, getBuy2Get1Setting);
