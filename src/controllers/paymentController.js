@@ -19,6 +19,11 @@ import {
   sendRefundUpdateSMS
 } from '../config/smsService.js';
 import { isKreatoHubEntity, isKreatoHubWebhookPayload, isKreatoHubOrderById } from '../utils/razorpayAppFilter.js';
+import {
+  extractMetaTrackingFromRequest,
+  getOrderMetaEventId,
+  sendOrderPurchaseEvent,
+} from '../services/metaCapiService.js';
 
 // ---- RAZORPAY & COD LOGIC ----
 
@@ -138,6 +143,7 @@ export const createRazorpayOrder = async (req, res, next) => {
       paymentMethod: 'RAZORPAY',
       paymentStatus: 'Pending',
       razorpayOrderId: razorpayOrder.id,
+      metaTracking: extractMetaTrackingFromRequest(req),
     });
     
     await order.save();
@@ -197,7 +203,7 @@ export const verifyRazorpayPayment = async (req, res, next) => {
         console.error("Failed to push to Shiprocket (Prepaid):", shiprocketErr);
       }
 
-      // Send Order & Payment Confirmation SMS
+      // Send Order & Payment Confirmation SMS + Meta CAPI Purchase
       try {
         const user = await User.findById(order.user);
         const address = await Saveaddress.findById(order.deliveryAddress);
@@ -210,6 +216,9 @@ export const verifyRazorpayPayment = async (req, res, next) => {
             console.error("Failed to send Razorpay payment confirmation SMS:", err.message);
           });
         }
+        sendOrderPurchaseEvent(order, { user, address, req }).catch(err => {
+          console.error("Failed to send Razorpay Meta CAPI Purchase event:", err.message);
+        });
       } catch (smsErr) {
         console.error("Error initiating Razorpay order/payment confirmation SMS:", smsErr.message);
       }
@@ -217,6 +226,7 @@ export const verifyRazorpayPayment = async (req, res, next) => {
       res.status(200).json({
         success: true,
         message: 'Payment verified successfully',
+        metaEventId: getOrderMetaEventId(order),
         order
       });
     } else {
@@ -392,6 +402,7 @@ export const createCODUpfrontOrder = async (req, res, next) => {
       paidAmount: 0,
       balanceAmount: amount - upfrontAmount,
       shiprocketCodAmount: amount - upfrontAmount,
+      metaTracking: extractMetaTrackingFromRequest(req),
     });
     
     await order.save();
@@ -452,7 +463,7 @@ export const verifyCODUpfrontPayment = async (req, res, next) => {
         console.error("Failed to push to Shiprocket (COD Upfront):", shiprocketErr);
       }
 
-      // Send Order & Payment Confirmation SMS
+      // Send Order & Payment Confirmation SMS + Meta CAPI Purchase
       try {
         const user = await User.findById(order.user);
         const address = await Saveaddress.findById(order.deliveryAddress);
@@ -465,6 +476,9 @@ export const verifyCODUpfrontPayment = async (req, res, next) => {
             console.error("Failed to send COD Upfront payment confirmation SMS:", err.message);
           });
         }
+        sendOrderPurchaseEvent(order, { user, address, req }).catch(err => {
+          console.error("Failed to send COD Upfront Meta CAPI Purchase event:", err.message);
+        });
       } catch (smsErr) {
         console.error("Error initiating COD Upfront order/payment confirmation SMS:", smsErr.message);
       }
@@ -472,6 +486,7 @@ export const verifyCODUpfrontPayment = async (req, res, next) => {
       res.status(200).json({
         success: true,
         message: 'COD Upfront Payment verified successfully',
+        metaEventId: getOrderMetaEventId(order),
         order
       });
     } else {
@@ -520,6 +535,7 @@ export const createCODOrder = async (req, res, next) => {
       isDeliveryFeeRefundable: false, // Non-refundable for COD
       paymentMethod: 'COD',
       paymentStatus: 'Pending', // Will remain pending until delivered
+      metaTracking: extractMetaTrackingFromRequest(req),
     });
     
     await order.save();
@@ -541,7 +557,7 @@ export const createCODOrder = async (req, res, next) => {
       console.error("Failed to push to Shiprocket (COD):", shiprocketErr);
     }
 
-    // Send Order Confirmation SMS
+    // Send Order Confirmation SMS + Meta CAPI Purchase
     try {
       const user = await User.findById(req.user.id);
       const address = await Saveaddress.findById(deliveryAddressId);
@@ -551,6 +567,9 @@ export const createCODOrder = async (req, res, next) => {
           console.error("Failed to send COD order confirmation SMS:", err.message);
         });
       }
+      sendOrderPurchaseEvent(order, { user, address, req }).catch(err => {
+        console.error("Failed to send COD Meta CAPI Purchase event:", err.message);
+      });
     } catch (smsErr) {
       console.error("Error initiating COD order confirmation SMS:", smsErr.message);
     }
@@ -558,6 +577,7 @@ export const createCODOrder = async (req, res, next) => {
     res.status(201).json({
       success: true,
       message: 'COD order placed successfully',
+      metaEventId: getOrderMetaEventId(order),
       order,
     });
   } catch (error) {
@@ -1023,7 +1043,7 @@ export const razorpayWebhook = async (req, res, next) => {
             await productOrder.save();
           }
 
-          // Send payment confirmation SMS
+          // Send payment confirmation SMS + Meta CAPI Purchase fallback
           try {
             const user = await User.findById(productOrder.user);
             const address = await Saveaddress.findById(productOrder.deliveryAddress);
@@ -1031,6 +1051,11 @@ export const razorpayWebhook = async (req, res, next) => {
             if (recipientPhone) {
               sendPaymentConfirmationSMS(recipientPhone, productOrder._id.toString()).catch(err => {
                 console.error("Failed to send webhook product order payment confirmation SMS:", err.message);
+              });
+            }
+            if (!productOrder.metaPurchaseSent) {
+              sendOrderPurchaseEvent(productOrder, { user, address }).catch(err => {
+                console.error("Failed to send webhook Meta CAPI Purchase event:", err.message);
               });
             }
           } catch (smsErr) {

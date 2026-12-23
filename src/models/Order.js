@@ -126,6 +126,17 @@ const orderSchema = new mongoose.Schema({
   },
   refundAmount: {
     type: Number,
+  },
+  metaTracking: {
+    fbp: { type: String },
+    fbc: { type: String },
+    eventSourceUrl: { type: String },
+    clientIp: { type: String },
+    clientUserAgent: { type: String },
+  },
+  metaPurchaseSent: {
+    type: Boolean,
+    default: false,
   }
 }, {
   timestamps: true,

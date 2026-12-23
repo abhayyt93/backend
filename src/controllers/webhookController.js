@@ -11,6 +11,7 @@ import {
   sendRefundUpdateSMS 
 } from '../config/smsService.js';
 import { isKreatoHubWebhookPayload, isKreatoHubOrderById } from '../utils/razorpayAppFilter.js';
+import { sendOrderPurchaseEvent } from '../services/metaCapiService.js';
 
 // @desc    Razorpay Webhook for all events
 // @route   POST /api/webhooks/razorpay
@@ -57,7 +58,7 @@ export const razorpayWebhook = async (req, res, next) => {
                     await productOrder.save();
                 }
 
-                // Send Payment Confirmation SMS
+                // Send Payment Confirmation SMS + Meta CAPI Purchase fallback
                 try {
                     const user = await User.findById(productOrder.user);
                     const address = await Saveaddress.findById(productOrder.deliveryAddress);
@@ -65,6 +66,11 @@ export const razorpayWebhook = async (req, res, next) => {
                     if (recipientPhone) {
                         sendPaymentConfirmationSMS(recipientPhone, productOrder._id.toString()).catch(err => {
                             console.error("Failed to send webhook product payment confirmation SMS:", err.message);
+                        });
+                    }
+                    if (!productOrder.metaPurchaseSent) {
+                        sendOrderPurchaseEvent(productOrder, { user, address }).catch(err => {
+                            console.error("Failed to send webhook Meta CAPI Purchase event:", err.message);
                         });
                     }
                 } catch (smsErr) {

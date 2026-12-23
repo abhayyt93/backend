@@ -29,6 +29,7 @@ import checkoutFeedbackRoutes from './routes/checkoutFeedbackRoutes.js';
 import scanRoutes from './routes/scanRoutes.js';
 import subscriptionRoutes from './routes/subscriptionRoutes.js';
 import webhooksRoutes from './routes/webhooksRoutes.js';
+import metaRoutes from './routes/metaRoutes.js';
 import settingRoutes from './routes/settingRoutes.js';
 import {
   getBuy2Get1Setting,
@@ -193,6 +194,7 @@ app.use('/api/api/scans', scanRoutes);
 app.use('/api/api/vitals', scanRoutes);
 app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/webhooks', webhooksRoutes);
+app.use('/api/meta', metaRoutes);
 app.use('/api/settings', settingRoutes);
 app.use('/api/admin/settings', settingRoutes); // Alias for Admin compatibility
 
