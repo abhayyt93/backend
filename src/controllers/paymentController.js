@@ -84,6 +84,7 @@ const validateAndEnrichOrderItems = async (items, userId) => {
 
     enrichedItems.push({
       ...item,
+      productName: product.name,
       qty: paidQty,
       freeQty,
       buy2Get1FreeApplied: bogoApplied,
